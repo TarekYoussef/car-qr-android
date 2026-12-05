@@ -46,7 +46,7 @@ class MainActivity : Activity() {
         carIdInput = EditText(this).apply {
             hint = "معرّف السيارة، مثال: test-car-1"
             textSize = 16f
-            singleLine = true
+            setSingleLine(true)
         }
 
         registerButton = Button(this).apply {
