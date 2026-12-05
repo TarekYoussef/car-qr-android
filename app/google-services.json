@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "790047355738",
+    "project_id": "qrmask",
+    "storage_bucket": "qrmask.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:790047355738:android:55da027e91c7788503b963",
+        "android_client_info": {
+          "package_name": "com.qrmask.owner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBkBpSZ0lu61Xmdatlqmqe3g5m2ZXUGbmg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
