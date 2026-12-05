@@ -1,8 +1,11 @@
 package com.qrmask.owner
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -70,6 +73,13 @@ class MainActivity : Activity() {
         if (saved != null) {
             carIdInput.setText(saved)
             statusText.text = "الربط الحالي: $saved\nيمكنك إعادة التسجيل لتحديث الرمز"
+        }
+
+        // إذن الإشعارات (أندرويد 13+) — ضروري لظهور شاشة المكالمة الواردة
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 5)
         }
     }
 
