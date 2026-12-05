@@ -17,8 +17,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import io.agora.rtc.IRtcEngineEventHandler
-import io.agora.rtc.RtcEngine
+import io.agora.rtc2.IRtcEngineEventHandler
+import io.agora.rtc2.RtcEngine
 
 class IncomingCallActivity : Activity() {
 
