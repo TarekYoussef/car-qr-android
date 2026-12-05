@@ -37,5 +37,5 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.1.2')
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'com.google.firebase:firebase-firestore'
-    implementation 'io.agora.rtc:full-sdk:4.6.4'
+    implementation 'io.agora.rtc:full-sdk:4.4.1'
 }
