@@ -11,7 +11,7 @@
 
     <application
         android:label="QR Mask Owner"
-        android:theme="@android:style/Material.Light.NoActionBar">
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
             android:name=".MainActivity"
