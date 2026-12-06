@@ -23,6 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
@@ -50,8 +51,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         val auth = FirebaseAuth.getInstance()
-        if (auth.currentUser == null) {
+        val user = auth.currentUser
+        if (user == null) {
             startActivity(Intent(this, AuthActivity::class.java))
+            finish()
+            return
+        }
+        if (!user.isEmailVerified) {
+            startActivity(
+                Intent(this, VerifyActivity::class.java).putExtra("email", user.email ?: "")
+            )
             finish()
             return
         }
@@ -61,11 +70,11 @@ class MainActivity : Activity() {
 
         carId = getSharedPreferences("qrmask", MODE_PRIVATE).getString("carId", "") ?: ""
 
-        buildUi(auth.currentUser!!.email ?: "")
+        buildUi(user.email ?: "")
 
         if (carId.isNotEmpty()) showRegistered() else showNeedsRegistration()
 
-        restoreCarIdIfNeeded(auth.currentUser!!.uid)
+        restoreCarIdIfNeeded(user.uid)
         askNotificationPermission()
     }
 
@@ -164,12 +173,16 @@ class MainActivity : Activity() {
         registerCard.addView(label("سجّل سيارتك", 15f, 0xFFF1F5F9.toInt(), true))
         addCol(
             registerCard,
-            label("اكتب رقم السيارة (carId) كما هو في مجموعة cars داخل Firestore", 13f, 0xFF94A3B8.toInt()),
+            label(
+                "اكتب كود سيارتك — إن لم يكن موجوداً في قاعدة البيانات سيتم إنشاؤه وتسجيله تلقائياً",
+                13f,
+                0xFF94A3B8.toInt()
+            ),
             6
         )
 
         carIdInput = EditText(this).apply {
-            hint = "رقم السيارة carId"
+            hint = "كود السيارة carId"
             setTextColor(0xFFF1F5F9.toInt())
             setHintTextColor(0xFF94A3B8.toInt())
             textSize = 15f
@@ -239,7 +252,7 @@ class MainActivity : Activity() {
     private fun registerCar() {
         val input = carIdInput.text.toString().trim()
         if (input.isEmpty()) {
-            toast("اكتب رقم السيارة أولاً")
+            toast("اكتب كود السيارة أولاً")
             return
         }
         val uid = FirebaseAuth.getInstance().currentUser!!.uid
@@ -253,30 +266,32 @@ class MainActivity : Activity() {
         val db = FirebaseFirestore.getInstance()
         db.collection("cars").document(input).get()
             .addOnSuccessListener { doc ->
-                if (!doc.exists()) {
-                    reset()
-                    toast("رقم السيارة غير موجود — تأكد من كتابته بشكل صحيح")
-                    return@addOnSuccessListener
-                }
                 FirebaseMessaging.getInstance().token
                     .addOnSuccessListener { token ->
-                        db.collection("cars").document(input)
-                            .update(mapOf("ownerToken" to token, "ownerUid" to uid))
-                            .addOnSuccessListener {
-                                db.collection("users").document(uid)
-                                    .set(mapOf("carId" to input), SetOptions.merge())
-                                    .addOnCompleteListener {
-                                        carId = input
-                                        getSharedPreferences("qrmask", MODE_PRIVATE)
-                                            .edit().putString("carId", input).apply()
-                                        showRegistered()
-                                        toast("تم تسجيل السيارة بنجاح")
-                                    }
-                            }
-                            .addOnFailureListener { e ->
-                                reset()
-                                toast("فشل التسجيل: ${e.message}")
-                            }
+                        if (doc.exists()) {
+                            db.collection("cars").document(input)
+                                .update(mapOf("ownerToken" to token, "ownerUid" to uid))
+                                .addOnSuccessListener { linkUser(input, uid) }
+                                .addOnFailureListener { e ->
+                                    reset()
+                                    toast("فشل التسجيل: ${e.message}")
+                                }
+                        } else {
+                            db.collection("cars").document(input)
+                                .set(
+                                    mapOf(
+                                        "ownerToken" to token,
+                                        "ownerUid" to uid,
+                                        "active" to true,
+                                        "createdAt" to FieldValue.serverTimestamp()
+                                    )
+                                )
+                                .addOnSuccessListener { linkUser(input, uid) }
+                                .addOnFailureListener { e ->
+                                    reset()
+                                    toast("فشل إنشاء السيارة: ${e.message}")
+                                }
+                        }
                     }
                     .addOnFailureListener {
                         reset()
@@ -286,6 +301,18 @@ class MainActivity : Activity() {
             .addOnFailureListener {
                 reset()
                 toast("تحقق من اتصال الإنترنت")
+            }
+    }
+
+    private fun linkUser(input: String, uid: String) {
+        FirebaseFirestore.getInstance().collection("users").document(uid)
+            .set(mapOf("carId" to input), SetOptions.merge())
+            .addOnCompleteListener {
+                carId = input
+                getSharedPreferences("qrmask", MODE_PRIVATE)
+                    .edit().putString("carId", input).apply()
+                showRegistered()
+                toast("تم تسجيل السيارة بنجاح")
             }
     }
 
