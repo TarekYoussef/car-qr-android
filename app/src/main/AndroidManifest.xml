@@ -27,6 +27,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".VerifyActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".IncomingCallActivity"
             android:exported="false"
             android:launchMode="singleTop"
