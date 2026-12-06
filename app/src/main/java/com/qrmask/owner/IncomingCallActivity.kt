@@ -27,6 +27,10 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import io.agora.rtc2.Constants
 import io.agora.rtc2.DataStreamConfig
 import io.agora.rtc2.IRtcEngineEventHandler
@@ -49,6 +53,7 @@ class IncomingCallActivity : Activity() {
     private var streamId = -1
     private var muted = false
     private var speakerOn = true
+    private var msgListener: ListenerRegistration? = null
 
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
@@ -70,6 +75,7 @@ class IncomingCallActivity : Activity() {
                 statusText.text = "متصل — تحدث الآن"
                 statusText.setTextColor(0xFF22C55E.toInt())
                 timerText.visibility = View.VISIBLE
+                sendSignal("accept")
                 createStream()
                 startCountdown()
             }
@@ -139,6 +145,7 @@ class IncomingCallActivity : Activity() {
         }
 
         buildUi()
+        attachMessageListener()
         startRinging()
     }
 
@@ -146,7 +153,46 @@ class IncomingCallActivity : Activity() {
         super.onDestroy()
         stopRinging()
         countdown?.cancel()
+        msgListener?.remove()
         if (::msgBanner.isInitialized) msgBanner.removeCallbacks(hideBanner)
+    }
+
+    // ================= إشارات Firestore =================
+
+    private fun sendSignal(type: String) {
+        if (carId.isEmpty()) return
+        try {
+            FirebaseFirestore.getInstance()
+                .collection("cars").document(carId).collection("signals")
+                .add(
+                    mapOf(
+                        "type" to type,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun attachMessageListener() {
+        if (carId.isEmpty()) return
+        try {
+            msgListener = FirebaseFirestore.getInstance()
+                .collection("cars").document(carId).collection("messages")
+                .addSnapshotListener { snap, _ ->
+                    if (snap == null || ended) return@addSnapshotListener
+                    for (dc in snap.documentChanges) {
+                        if (dc.type == DocumentChange.Type.ADDED) {
+                            val text = dc.document.getString("text") ?: continue
+                            val ts = dc.document.getTimestamp("createdAt")
+                            val fresh = ts == null ||
+                                (System.currentTimeMillis() - ts.toDate().time) < 90_000
+                            if (fresh) showMessageBanner(text)
+                        }
+                    }
+                }
+        } catch (_: Exception) {
+        }
     }
 
     // ================= الواجهة =================
@@ -558,6 +604,7 @@ class IncomingCallActivity : Activity() {
     private fun endCall(reason: String) {
         if (ended) return
         ended = true
+        sendSignal(if (reason == "تم رفض المكالمة") "reject" else "ended")
         stopRinging()
         countdown?.cancel()
         try {
