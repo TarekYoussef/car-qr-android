@@ -1,19 +1,19 @@
 package com.qrmask.owner
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.widget.*
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     // رابط صفحة المتصل index.html - هتتظبط في خطوة 3 بعد ما تبعتلي الملف
     private val STICKER_BASE = "https://YOUR-PAGE-URL/index.html"
