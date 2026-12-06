@@ -27,11 +27,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import io.agora.rtc2.Constants
-import io.agora.rtc2.DataStreamConfig
-import io.agora.rtc2.IRtcEngineEventHandler
-import io.agora.rtc2.RtcEngine
-import io.agora.rtc2.RtcEngineConfig
+import io.agora.rtc.Constants
+import io.agora.rtc.DataStreamConfig
+import io.agora.rtc.IRtcEngineEventHandler
+import io.agora.rtc.RtcEngine
+import io.agora.rtc.RtcEngineConfig
 import java.util.Locale
 
 class IncomingCallActivity : Activity() {
