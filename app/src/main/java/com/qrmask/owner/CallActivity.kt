@@ -1,12 +1,12 @@
 package com.qrmask.owner
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Bundle
 import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FieldValue
@@ -19,8 +19,6 @@ import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
-import org.webrtc.IceConnectionState
-import org.webrtc.IceGatheringState
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
@@ -28,9 +26,8 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
-import org.webrtc.SignalingState
 
-class CallActivity : AppCompatActivity() {
+class CallActivity : Activity() {
 
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
@@ -143,21 +140,22 @@ class CallActivity : AppCompatActivity() {
                     "candidate" to c.sdp
                 ))
             }
-            override fun onIceConnectionChange(state: IceConnectionState?) {
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 runOnUiThread {
                     tvStatus.text = when (state) {
-                        IceConnectionState.CONNECTED, IceConnectionState.COMPLETED ->
+                        PeerConnection.IceConnectionState.CONNECTED,
+                        PeerConnection.IceConnectionState.COMPLETED ->
                             "المكالمة متصلة - اتكلم براحتك"
-                        IceConnectionState.FAILED ->
+                        PeerConnection.IceConnectionState.FAILED ->
                             "تعذر توصيل الصوت - استخدم الرسائل السريعة"
-                        IceConnectionState.CLOSED -> "اتقفلت قناة الصوت"
+                        PeerConnection.IceConnectionState.CLOSED -> "اتقفلت قناة الصوت"
                         else -> "جاري توصيل الصوت..."
                     }
                 }
             }
-            override fun onSignalingChange(p: SignalingState?) {}
+            override fun onSignalingChange(p: PeerConnection.SignalingState?) {}
             override fun onIceConnectionReceivingChange(p: Boolean) {}
-            override fun onIceGatheringChange(p: IceGatheringState?) {}
+            override fun onIceGatheringChange(p: PeerConnection.IceGatheringState?) {}
             override fun onIceCandidatesRemoved(p: Array<out IceCandidate>?) {}
             override fun onAddStream(p: MediaStream?) {}
             override fun onRemoveStream(p: MediaStream?) {}
