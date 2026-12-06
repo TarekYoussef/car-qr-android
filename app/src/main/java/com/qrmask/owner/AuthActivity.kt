@@ -172,14 +172,36 @@ class AuthActivity : Activity() {
                                 "createdAt" to FieldValue.serverTimestamp()
                             )
                         )
-                        .addOnCompleteListener { goMain() }
+                        .addOnCompleteListener {
+                            val u = FirebaseAuth.getInstance().currentUser
+                            if (u != null) {
+                                u.sendEmailVerification()
+                                    .addOnCompleteListener { openVerify(email) }
+                            } else {
+                                openVerify(email)
+                            }
+                        }
                 }
                 .addOnFailureListener { fail(it) }
         } else {
             auth.signInWithEmailAndPassword(email, pass)
-                .addOnSuccessListener { goMain() }
+                .addOnSuccessListener { result ->
+                    val u = result.user
+                    if (u != null && !u.isEmailVerified) {
+                        openVerify(u.email ?: email)
+                    } else {
+                        goMain()
+                    }
+                }
                 .addOnFailureListener { fail(it) }
         }
+    }
+
+    private fun openVerify(email: String) {
+        startActivity(
+            Intent(this, VerifyActivity::class.java).putExtra("email", email)
+        )
+        finish()
     }
 
     private fun fail(e: Exception) {
@@ -197,7 +219,7 @@ class AuthActivity : Activity() {
                 m.contains("credential", true) -> "البريد الإلكتروني أو كلمة المرور غير صحيحة"
             m.contains("network", true) -> "تحقق من اتصال الإنترنت"
             m.contains("operation-not-allowed", true) ->
-                "فعّل Email/Password من Firebase Console أولاً (الخطوة 1 في الرسالة)"
+                "فعّل Email/Password من Firebase Console أولاً"
             m.contains("too many requests", true) ->
                 "محاولات كثيرة — انتظر دقيقة ثم أعد المحاولة"
             else -> "تعذر إتمام العملية: $m"
