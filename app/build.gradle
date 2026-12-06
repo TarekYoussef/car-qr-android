@@ -40,4 +40,5 @@ dependencies {
     implementation 'com.google.firebase:firebase-auth'
     implementation files('libs/agora-rtc-sdk.jar')
     implementation 'com.google.zxing:core:3.5.2'
+    implementation 'org.webrtc:google-webrtc:1.0.32006'   // مكتبة الصوت الحي - ضرورية لـ CallActivity
 }
