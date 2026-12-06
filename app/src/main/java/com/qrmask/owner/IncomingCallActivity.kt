@@ -516,7 +516,7 @@ class IncomingCallActivity : Activity() {
     private fun joinChannel() {
         try {
             val config = RtcEngineConfig()
-            config.mCtx = this
+            config.mContext = this
             config.mAppId = appId
             config.mEventHandler = handler
             engine = RtcEngine.create(config)
