@@ -1,236 +1,205 @@
 package com.qrmask.owner
-
-import android.app.Activity
 import android.content.Intent
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.text.InputType
+import android.widget.*
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestore
 
-class AuthActivity : Activity() {
+class AuthActivity : AppCompatActivity() {
 
-    private var registerMode = false
+    private lateinit var auth: FirebaseAuth
+    private lateinit var edEmail: EditText
+    private lateinit var edPass: EditText
+    private lateinit var btnLogin: Button
+    private lateinit var btnSignup: Button
 
-    private lateinit var emailInput: EditText
-    private lateinit var passwordInput: EditText
-    private lateinit var actionButton: Button
-    private lateinit var toggleText: TextView
-    private lateinit var errorText: TextView
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun field(hint: String, password: Boolean = false) = EditText(this).apply {
+        this.hint = hint
+        if (password) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+    }
+
+    private fun friendly(e: Exception?): String {
+        val m = e?.message ?: ""
+        return when {
+            m.contains("already in use", true)      -> "الإيميل ده مسجل قبل كده - سجّل دخول"
+            m.contains("no user record", true)      -> "مفيش حساب بالإيميل ده - سجّل الأول"
+            m.contains("password is invalid", true) -> "البريد أو كلمة المرور غلط"
+            m.contains("credential", true)          -> "البريد أو كلمة المرور غلط"
+            m.contains("network", true)             -> "مشكلة اتصال بالإنترنت - جرب تاني"
+            m.contains("too many requests", true)   -> "محاولات كتير - استنى دقيقة وجرب تاني"
+            else -> m.ifBlank { "حصل خطأ - جرب تاني" }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = 0xFF0B1220.toInt()
-        window.navigationBarColor = 0xFF0B1220.toInt()
-        buildUi()
-        actionButton.setOnClickListener { submit() }
-        toggleText.setOnClickListener { toggleMode() }
+        auth = FirebaseAuth.getInstance()
+        title = "Car QR Sticker"
+
+        // لو داخل ومؤكد من قبل - ادخل على طول
+        val current = auth.currentUser
+        if (current != null && current.isEmailVerified) {
+            startActivity(Intent(this, MainActivity::class.java))
+            finish(); return
+        }
+        // لو داخل بس مش مؤكد - اخرجه الأول
+        if (current != null) auth.signOut()
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(48), dp(24), dp(24))
+        }
+
+        box.addView(TextView(this).apply {
+            text = "سجّل دخول أو أنشئ حساب جديد"
+            textSize = 18f
+        })
+
+        edEmail = field("البريد الإلكتروني")
+        edPass  = field("كلمة المرور (6 أحرف على الأقل)", true)
+
+        btnLogin = Button(this).apply { text = "دخول" }
+        btnLogin.setOnClickListener { login() }
+
+        btnSignup = Button(this).apply { text = "إنشاء حساب جديد" }
+        btnSignup.setOnClickListener { signup() }
+
+        val tvForgot = TextView(this).apply {
+            text = "نسيت كلمة المرور؟"
+            setTextColor(Color.BLUE)
+            setPadding(0, dp(16), 0, 0)
+        }
+        tvForgot.setOnClickListener { forgot() }
+
+        val p = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+
+        box.addView(edEmail, p)
+        box.addView(edPass, p)
+        box.addView(btnLogin, p)
+        box.addView(btnSignup, p)
+        box.addView(tvForgot, p)
+
+        setContentView(ScrollView(this).apply { addView(box) })
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    // إنشاء حساب: بدل فتح MainActivity مباشرة - نبعت رسالة تأكيد ونمنع الدخول قبلها
+    private fun signup() {
+        val email = edEmail.text.toString().trim()
+        val pass = edPass.text.toString()
 
-    private fun box(bg: Int, radius: Int, stroke: Int? = null, strokeW: Int = 1): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(bg)
-            cornerRadius = dp(radius).toFloat()
-            if (stroke != null) setStroke(dp(strokeW), stroke)
-        }
-
-    private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
-        TextView(this).apply {
-            this.text = text
-            textSize = size
-            setTextColor(color)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-        }
-
-    private fun addCol(parent: LinearLayout, view: View, top: Int) {
-        parent.addView(
-            view,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(top) }
-        )
-    }
-
-    private fun buildUi() {
-        val scroll = ScrollView(this)
-        scroll.setBackgroundColor(0xFF0B1220.toInt())
-
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(24), dp(24), dp(24), dp(24))
-        scroll.addView(
-            col,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-        setContentView(scroll)
-
-        val title = label("QR Mask", 34f, 0xFFF1F5F9.toInt(), true)
-        title.gravity = Gravity.CENTER
-        addCol(col, title, 48)
-
-        val sub = label("حماية سيارتك وخصوصيتك", 15f, 0xFF94A3B8.toInt())
-        sub.gravity = Gravity.CENTER
-        addCol(col, sub, 8)
-
-        emailInput = EditText(this).apply {
-            hint = "البريد الإلكتروني"
-            setTextColor(0xFFF1F5F9.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
-            textSize = 15f
-            setSingleLine(true)
-            background = box(0xFF131C2E.toInt(), 14, 0xFF2A3A55.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        addCol(col, emailInput, 40)
-
-        passwordInput = EditText(this).apply {
-            hint = "كلمة المرور (6 أحرف على الأقل)"
-            setTextColor(0xFFF1F5F9.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
-            textSize = 15f
-            setSingleLine(true)
-            background = box(0xFF131C2E.toInt(), 14, 0xFF2A3A55.toInt())
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        addCol(col, passwordInput, 14)
-
-        actionButton = Button(this).apply {
-            text = "تسجيل الدخول"
-            setTextColor(0xFF05243A.toInt())
-            textSize = 16f
-            transformationMethod = null
-            stateListAnimator = null
-            background = box(0xFF38BDF8.toInt(), 16)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-        addCol(col, actionButton, 28)
-
-        toggleText = label("ليس لدي حساب — إنشاء حساب جديد", 14f, 0xFF38BDF8.toInt())
-        toggleText.gravity = Gravity.CENTER
-        toggleText.setPadding(0, dp(8), 0, dp(8))
-        addCol(col, toggleText, 6)
-
-        errorText = label("", 14f, 0xFFEF4444.toInt())
-        errorText.gravity = Gravity.CENTER
-        addCol(col, errorText, 6)
-    }
-
-    private fun toggleMode() {
-        registerMode = !registerMode
-        actionButton.text = if (registerMode) "إنشاء الحساب" else "تسجيل الدخول"
-        toggleText.text =
-            if (registerMode) "لدي حساب بالفعل — تسجيل الدخول"
-            else "ليس لدي حساب — إنشاء حساب جديد"
-        errorText.text = ""
-    }
-
-    private fun submit() {
-        val email = emailInput.text.toString().trim()
-        val pass = passwordInput.text.toString()
-
-        if (!email.contains("@") || !email.contains(".")) {
-            errorText.text = "اكتب بريداً إلكترونياً صحيحاً"
-            return
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            Toast.makeText(this, "اكتب بريد إلكتروني صحيح", Toast.LENGTH_SHORT).show(); return
         }
         if (pass.length < 6) {
-            errorText.text = "كلمة المرور يجب أن تكون 6 أحرف على الأقل"
-            return
+            Toast.makeText(this, "كلمة المرور لازم 6 أحرف على الأقل", Toast.LENGTH_SHORT).show(); return
         }
 
-        errorText.text = ""
-        actionButton.isEnabled = false
-        actionButton.text = "جارٍ المعالجة..."
-
-        val auth = FirebaseAuth.getInstance()
-        if (registerMode) {
-            auth.createUserWithEmailAndPassword(email, pass)
-                .addOnSuccessListener { result ->
-                    val uid = result.user?.uid
-                    if (uid == null) {
-                        fail(Exception("تعذر إنشاء الحساب"))
-                        return@addOnSuccessListener
-                    }
-                    FirebaseFirestore.getInstance().collection("users").document(uid)
-                        .set(
-                            mapOf(
-                                "email" to email,
-                                "createdAt" to FieldValue.serverTimestamp()
+        btnSignup.isEnabled = false
+        auth.createUserWithEmailAndPassword(email, pass)
+            .addOnSuccessListener { result ->
+                val user = result.user!!
+                user.sendEmailVerification().addOnCompleteListener { t ->
+                    if (t.isSuccessful) {
+                        auth.signOut()
+                        AlertDialog.Builder(this)
+                            .setTitle("فعّل بريدك الأول")
+                            .setMessage(
+                                "بعتنا رسالة تأكيد على:\n$email\n\n" +
+                                "افتح الرسالة واضغط على رابط التأكيد، وبعدين ارجع للتطبيق وسجّل دخول عادي."
                             )
-                        )
-                        .addOnCompleteListener {
-                            val u = FirebaseAuth.getInstance().currentUser
-                            if (u != null) {
-                                u.sendEmailVerification()
-                                    .addOnCompleteListener { openVerify(email) }
-                            } else {
-                                openVerify(email)
+                            .setPositiveButton("فتح تطبيق البريد") { _, _ ->
+                                try {
+                                    startActivity(Intent(Intent.ACTION_MAIN)
+                                        .addCategory(Intent.CATEGORY_APP_EMAIL))
+                                } catch (e: Exception) {
+                                    Toast.makeText(this, "افتح تطبيق البريد يدوياً", Toast.LENGTH_SHORT).show()
+                                }
                             }
-                        }
-                }
-                .addOnFailureListener { fail(it) }
-        } else {
-            auth.signInWithEmailAndPassword(email, pass)
-                .addOnSuccessListener { result ->
-                    val u = result.user
-                    if (u != null && !u.isEmailVerified) {
-                        openVerify(u.email ?: email)
+                            .setNegativeButton("تمام", null)
+                            .show()
                     } else {
-                        goMain()
+                        // الحساب اتعمل بس الرسالة ما بعتتش - نمسحه عشان يسجل تاني نظيف
+                        user.delete().addOnCompleteListener {
+                            auth.signOut()
+                            Toast.makeText(this,
+                                "فشل إرسال رسالة التأكيد - سجّل تاني من الأول: ${t.exception?.message}",
+                                Toast.LENGTH_LONG).show()
+                        }
                     }
+                    btnSignup.isEnabled = true
                 }
-                .addOnFailureListener { fail(it) }
+            }
+            .addOnFailureListener { e ->
+                btnSignup.isEnabled = true
+                Toast.makeText(this, friendly(e), Toast.LENGTH_LONG).show()
+            }
+    }
+
+    // تسجيل الدخول: ممنوع غير بعد تأكيد البريد
+    private fun login() {
+        val email = edEmail.text.toString().trim()
+        val pass = edPass.text.toString()
+        if (email.isEmpty() || pass.isEmpty()) {
+            Toast.makeText(this, "اكتب البريد وكلمة المرور", Toast.LENGTH_SHORT).show(); return
         }
+        btnLogin.isEnabled = false
+        auth.signInWithEmailAndPassword(email, pass)
+            .addOnSuccessListener { result ->
+                btnLogin.isEnabled = true
+                val user = result.user!!
+                if (user.isEmailVerified) {
+                    startActivity(Intent(this, MainActivity::class.java))
+                    finish()
+                } else {
+                    auth.signOut()
+                    AlertDialog.Builder(this)
+                        .setTitle("بريدك مش متأكد")
+                        .setMessage("اضغط رابط التأكيد اللي بعناه على $email الأول.\nلو الرسالة وصلتش نقدر نبعتهم تاني.")
+                        .setPositiveButton("إعادة الإرسال") { _, _ -> resendVerification(email, pass) }
+                        .setNegativeButton("إلغاء", null)
+                        .show()
+                }
+            }
+            .addOnFailureListener { e ->
+                btnLogin.isEnabled = true
+                Toast.makeText(this, friendly(e), Toast.LENGTH_LONG).show()
+            }
     }
 
-    private fun openVerify(email: String) {
-        startActivity(
-            Intent(this, VerifyActivity::class.java).putExtra("email", email)
-        )
-        finish()
+    // إعادة إرسال رسالة التأكيد (دخول مؤقت، إرسال، خروج)
+    private fun resendVerification(email: String, pass: String) {
+        auth.signInWithEmailAndPassword(email, pass)
+            .addOnSuccessListener { r ->
+                r.user!!.sendEmailVerification().addOnCompleteListener { t ->
+                    auth.signOut()
+                    Toast.makeText(this,
+                        if (t.isSuccessful) "اتبعتت رسالة جديدة - شوف البريد (وضيفنا على Spam لو مش موجودة)"
+                        else "فشل الإرسال: ${t.exception?.message}",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(this, friendly(e), Toast.LENGTH_LONG).show()
+            }
     }
 
-    private fun fail(e: Exception) {
-        actionButton.isEnabled = true
-        actionButton.text = if (registerMode) "إنشاء الحساب" else "تسجيل الدخول"
-        val m = e.message ?: ""
-        errorText.text = when {
-            m.contains("already in use", true) -> "هذا البريد مسجّل بالفعل — سجّل الدخول"
-            m.contains("badly formatted", true) || m.contains("invalid email", true) ->
-                "صيغة البريد الإلكتروني غير صحيحة"
-            m.contains("weak password", true) -> "كلمة المرور ضعيفة — 6 أحرف على الأقل"
-            m.contains("password is invalid", true) ||
-                m.contains("no user record", true) ||
-                m.contains("INVALID_LOGIN_CREDENTIALS", true) ||
-                m.contains("credential", true) -> "البريد الإلكتروني أو كلمة المرور غير صحيحة"
-            m.contains("network", true) -> "تحقق من اتصال الإنترنت"
-            m.contains("operation-not-allowed", true) ->
-                "فعّل Email/Password من Firebase Console أولاً"
-            m.contains("too many requests", true) ->
-                "محاولات كثيرة — انتظر دقيقة ثم أعد المحاولة"
-            else -> "تعذر إتمام العملية: $m"
+    private fun forgot() {
+        val email = edEmail.text.toString().trim()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            Toast.makeText(this, "اكتب بريدك الأول", Toast.LENGTH_SHORT).show(); return
         }
-    }
-
-    private fun goMain() {
-        startActivity(
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        )
-        finish()
+        auth.sendPasswordResetEmail(email).addOnCompleteListener { t ->
+            Toast.makeText(this,
+                if (t.isSuccessful) "بعتنا رسالة استعادة على $email - افتح الرابط وحدد كلمة مرور جديدة"
+                else "فشل الإرسال: ${t.exception?.message}",
+                Toast.LENGTH_LONG).show()
+        }
     }
 }
