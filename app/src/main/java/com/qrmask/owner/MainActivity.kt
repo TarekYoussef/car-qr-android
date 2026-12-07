@@ -16,7 +16,7 @@ import com.google.firebase.firestore.ListenerRegistration
 class MainActivity : Activity() {
 
     // رابط صفحة المتصل index.html - هتتظبط في خطوة 3 بعد ما تبعتلي الملف
-    private val STICKER_BASE = "https://qrmask.web.app"
+    private val STICKER_BASE = "https://github.com/TarekYoussef/car-qr-web/blob/main/public/index.html"
 
     companion object {
         @Volatile var shownCallId: String? = null
