@@ -193,6 +193,10 @@ class CallActivity : Activity() {
                                 d.getString("candidate") ?: "")
                             peer?.addIceCandidate(c)
                         }
+                        "bye" -> {
+                            // المتصل قفل المكالمة من عنده — ننهي فوراً
+                            runOnUiThread { endCall(true) }
+                        }
                     }
                 }
             }
