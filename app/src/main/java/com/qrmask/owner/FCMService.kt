@@ -80,7 +80,8 @@ class FCMService : FirebaseMessagingService() {
         )
 
         val notif = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            // أيقونة نظام جاهزة — المشروع مافيهوش مجلد mipmap
+            .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle("مكالمة واردة")
             .setContentText("شخص بيحاول يوصل لك — كود السيارة $code")
             .setPriority(NotificationCompat.PRIORITY_MAX)
