@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
@@ -12,13 +14,14 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : Activity() {
 
-    // رابط صفحة المتصل index.html - هتتظبط في خطوة 3 بعد ما تبعتلي الملف
-    private val STICKER_BASE = "https://github.com/TarekYoussef/car-qr-web/blob/main/public/index.html"
-
     companion object {
+        // رابط صفحة المتصل على Firebase Hosting
+        private const val STICKER_BASE = "https://qrmask.web.app/index.html"
+
         @Volatile var shownCallId: String? = null
     }
 
@@ -47,6 +50,14 @@ class MainActivity : Activity() {
         }
         uid = user.uid
         title = "أكواد سياراتي"
+
+        // صلاحية الإشعارات (أندرويد 13+) — مطلوبة عشان الرن يظهر والتطبيق مقفول
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+        }
 
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -93,6 +104,8 @@ class MainActivity : Activity() {
             true
         }
 
+        // رفع توكن الإشعارات لـ Firestore (دالة notify-call في Supabase بتقرأه)
+        uploadFcmToken()
         listenCars()
         listenIncomingCalls()
     }
@@ -233,6 +246,15 @@ class MainActivity : Activity() {
                 i.putExtra("code", doc.getString("code") ?: "")
                 startActivity(i)
             }
+    }
+
+    // رفع توكن FCM لـ Firestore حتى توصله رسالة الرن والتطبيق مقفول
+    private fun uploadFcmToken() {
+        val token = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { tk ->
+            FirebaseFirestore.getInstance().collection("tokens").document(token)
+                .set(mapOf("token" to tk, "updatedAt" to FieldValue.serverTimestamp()))
+        }
     }
 
     override fun onDestroy() {
