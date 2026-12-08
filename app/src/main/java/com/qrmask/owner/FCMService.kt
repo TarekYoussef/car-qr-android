@@ -32,14 +32,15 @@ class FCMService : FirebaseMessagingService() {
         } catch (_: Exception) {}
     }
 
-    override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        val data = remoteMessage.data
-        if (data["type"] == "call") {
-            val callId = data["callId"] ?: return
-            val code = data["code"] ?: ""
-            notifyIncomingCall(callId, code)
-        }
+override fun onMessageReceived(remoteMessage: RemoteMessage) {
+    android.widget.Toast.makeText(this, "وصل إشعار FCM", android.widget.Toast.LENGTH_LONG).show()
+    val data = remoteMessage.data
+    if (data["type"] == "call") {
+        val callId = data["callId"] ?: return
+        val code = data["code"] ?: ""
+        notifyIncomingCall(callId, code)
     }
+}
 
     private fun notifyIncomingCall(callId: String, code: String) {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
