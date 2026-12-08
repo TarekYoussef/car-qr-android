@@ -38,21 +38,6 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-
-private fun uploadFcmToken() {
-    val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-    FirebaseMessaging.getInstance().token.addOnSuccessListener { tk ->
-        FirebaseFirestore.getInstance().collection("tokens").document(uid)
-            .set(mapOf("token" to tk, "updatedAt" to FieldValue.serverTimestamp()))
-            .addOnSuccessListener {
-                android.widget.Toast.makeText(this, "تم رفع توكن الإشعارات", android.widget.Toast.LENGTH_SHORT).show()
-            }
-            .addOnFailureListener { e ->
-                android.widget.Toast.makeText(this, "فشل رفع التوكن: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
-            }
-    }
-}
-    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         auth = FirebaseAuth.getInstance()
