@@ -15,6 +15,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : Activity() {
 
@@ -105,6 +106,7 @@ class MainActivity : Activity() {
 
         listenCars()
         listenIncomingCalls()
+        uploadFcmToken()
     }
 
     // قائمة أكواد المستخدم (لايف) + الميزة: أول كود بينشأ تلقائياً لو الحساب فاضي
@@ -242,6 +244,25 @@ class MainActivity : Activity() {
                 i.putExtra("callId", doc.id)
                 i.putExtra("code", doc.getString("code") ?: "")
                 startActivity(i)
+            }
+    }
+
+    // رفع توكن الإشعارات (FCM) مع إظهار النجاح أو الفشل
+    private fun uploadFcmToken() {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                FirebaseFirestore.getInstance().collection("tokens").document(uid)
+                    .set(mapOf("token" to token, "updatedAt" to FieldValue.serverTimestamp()))
+                    .addOnSuccessListener {
+                        Toast.makeText(this, "تم رفع توكن الإشعارات", Toast.LENGTH_SHORT).show()
+                    }
+                    .addOnFailureListener { e ->
+                        Toast.makeText(this, "فشل رفع التوكن: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(this, "فشل جلب التوكن: ${e.message}", Toast.LENGTH_LONG).show()
             }
     }
 
