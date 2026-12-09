@@ -46,6 +46,29 @@ android {
     }
 }
 
+// فك تشفير مفتاح التوقيع تلقائياً من النسخة المخزنة (qrmask-keystore.b64)
+// عشان البناء على GitHub Actions يلاقي الملف جاهز من غير خطوات إضافية
+def keystoreFile = file('qrmask.keystore')
+def keystoreB64  = file('qrmask-keystore.b64')
+
+tasks.register('ensureKeystore') {
+    doLast {
+        if (!keystoreFile.exists()) {
+            if (!keystoreB64.exists()) {
+                throw new GradleException("مفيش مفتاح توقيع: qrmask.keystore ولا qrmask-keystore.b64")
+            }
+            keystoreFile.bytes = keystoreB64.text.trim().decodeBase64()
+            println("تم فك تشفير مفتاح التوقيع من qrmask-keystore.b64")
+        }
+    }
+}
+
+tasks.whenTaskAdded { task ->
+    if (task.name.startsWith('validateSigning') || task.name.startsWith('package')) {
+        task.dependsOn 'ensureKeystore'
+    }
+}
+
 dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation platform('com.google.firebase:firebase-bom:33.1.2')
