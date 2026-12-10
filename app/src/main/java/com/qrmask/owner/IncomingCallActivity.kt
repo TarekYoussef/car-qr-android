@@ -35,6 +35,12 @@ class IncomingCallActivity : Activity() {
         auth = FirebaseAuth.getInstance()
         db = FirebaseFirestore.getInstance()
 
+        // نشيل أي إشعار رن ظاهر (من FCM أو خدمة الرن) عشان الرنة ما تشتغلش مرتين
+        try {
+            val nmx = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nmx.cancel(1001); nmx.cancel(2001)
+        } catch (_: Exception) {}
+
         val user = auth.currentUser
         if (user == null || !user.isEmailVerified) {
             startActivity(Intent(this, AuthActivity::class.java))
