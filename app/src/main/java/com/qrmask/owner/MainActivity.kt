@@ -70,46 +70,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(8))
         })
 
-        // حماية الرن: استثناء التطبيق من قيود البطارية - أهم إعداد عشان الرن يشتغل والتطبيق مقفول
-        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
-        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
-            box.addView(Button(this).apply {
-                text = "خطوة مهمة: فعّل حماية الرن (اضغط ووافق)"
-                setOnClickListener {
-                    try {
-                        startActivity(Intent(
-                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                            Uri.parse("package:$packageName")))
-                    } catch (e: Exception) {
-                        Toast.makeText(this@MainActivity,
-                            "افتح إعدادات البطارية واعمل استثناء لتطبيق QR Mask",
-                            Toast.LENGTH_LONG).show()
-                    }
-                }
-            })
-        }
-
-        // أندرويد 14+: صلاحية إشعار ملء الشاشة (شاشة الرن فوق القفل) لازم تتفعل يدوياً
-        if (Build.VERSION.SDK_INT >= 34) {
-            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-            if (!nm.canUseFullScreenIntent()) {
-                box.addView(Button(this).apply {
-                    text = "فعّل ظهور المكالمة فوق الشاشة المقفولة"
-                    setOnClickListener {
-                        try {
-                            startActivity(Intent(
-                                android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                                Uri.parse("package:$packageName")))
-                        } catch (e: Exception) {
-                            Toast.makeText(this@MainActivity,
-                                "افتح: الإعدادات ← التطبيقات ← QR Mask ← الإشعارات",
-                                Toast.LENGTH_LONG).show()
-                        }
-                    }
-                })
-            }
-        }
-
         val btnAdd = Button(this).apply { text = "إضافة كود سيارة جديد" }
         btnAdd.setOnClickListener { addCar() }
         box.addView(btnAdd)
@@ -295,9 +255,6 @@ class MainActivity : Activity() {
             .addOnSuccessListener { token ->
                 FirebaseFirestore.getInstance().collection("tokens").document(uid)
                     .set(mapOf("token" to token, "updatedAt" to FieldValue.serverTimestamp()))
-                    .addOnSuccessListener {
-                        Toast.makeText(this, "تم رفع توكن الإشعارات", Toast.LENGTH_SHORT).show()
-                    }
                     .addOnFailureListener { e ->
                         Toast.makeText(this, "فشل رفع التوكن: ${e.message}", Toast.LENGTH_LONG).show()
                     }
@@ -305,6 +262,47 @@ class MainActivity : Activity() {
             .addOnFailureListener { e ->
                 Toast.makeText(this, "فشل جلب التوكن: ${e.message}", Toast.LENGTH_LONG).show()
             }
+    }
+
+    // طلب الصلاحيات تلقائياً (أندرويد مش بيسمح بتفعيلها بصمت - بتظهر شاشة موافقة نظام بضغطة واحدة)
+    // بيتسلسلوا: كل ما المستخدم يرجع من شاشة، نطلب اللي بعدها. أقصى 3 محاولات لكل صلاحية عشان ما نزعجش المستخدم
+    override fun onResume() {
+        super.onResume()
+        if (auth.currentUser == null) return
+        requestRingPermissions()
+    }
+
+    private fun requestRingPermissions() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return  // لسه نافذة الإشعارات - نستنى
+
+        val prefs = getSharedPreferences("qrmask_perm", MODE_PRIVATE)
+
+        // 1) استثناء البطارية
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName) && prefs.getInt("battery", 0) < 3) {
+            prefs.edit().putInt("battery", prefs.getInt("battery", 0) + 1).apply()
+            try {
+                startActivity(Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:$packageName")))
+                return
+            } catch (_: Exception) {}
+        }
+
+        // 2) إشعار ملء الشاشة (أندرويد 14+)
+        if (Build.VERSION.SDK_INT >= 34) {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (!nm.canUseFullScreenIntent() && prefs.getInt("fsi", 0) < 3) {
+                prefs.edit().putInt("fsi", prefs.getInt("fsi", 0) + 1).apply()
+                try {
+                    startActivity(Intent(
+                        android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                        Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            }
+        }
     }
 
     override fun onDestroy() {
