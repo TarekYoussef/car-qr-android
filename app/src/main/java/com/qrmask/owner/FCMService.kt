@@ -16,7 +16,7 @@ import com.google.firebase.messaging.RemoteMessage
 
 class FCMService : FirebaseMessagingService() {
 
-    private val channelId = "incoming_calls"
+    private val channelId = "incoming_calls_v2"
 
     // كل ما التوكن يتغير أو التطبيق يفتح - يتخزن مرتبط بالحساب في tokens/{uid}
     override fun onNewToken(token: String) {
@@ -30,9 +30,6 @@ class FCMService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
-        // سطر تشخيص مؤقت - نشيله أول ما نتأكد إن الرن شغال والتطبيق مقفول
-        android.widget.Toast.makeText(this, "وصل إشعار FCM", android.widget.Toast.LENGTH_LONG).show()
-
         val data = remoteMessage.data
         if (data["type"] == "call") {
             val callId = data["callId"] ?: return
@@ -65,6 +62,9 @@ class FCMService : FirebaseMessagingService() {
                     .build()
             )
             ch.enableVibration(true)
+            ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            ch.setBypassDnd(true)
+            nm.deleteNotificationChannel("incoming_calls")
             nm.createNotificationChannel(ch)
         }
 
@@ -77,6 +77,8 @@ class FCMService : FirebaseMessagingService() {
                 .setContentIntent(pi)
                 .setFullScreenIntent(pi, true)
                 .setCategory(Notification.CATEGORY_CALL)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setTimeoutAfter(45000)
                 .setAutoCancel(true)
                 .build()
         } else {
