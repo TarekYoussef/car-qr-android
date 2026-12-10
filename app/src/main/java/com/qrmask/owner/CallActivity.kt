@@ -5,7 +5,13 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentChange
@@ -34,10 +40,9 @@ class CallActivity : Activity() {
     private lateinit var callId: String
 
     private lateinit var tvStatus: TextView
-    private lateinit var msgsList: ListView
+    private lateinit var msgBox: LinearLayout
+    private lateinit var msgScroll: ScrollView
     private lateinit var edMsg: EditText
-    private lateinit var adapter: ArrayAdapter<String>
-    private val rows = mutableListOf<String>()
 
     private lateinit var egl: EglBase
     private var factory: PeerConnectionFactory? = null
@@ -60,7 +65,8 @@ class CallActivity : Activity() {
         callId = intent.getStringExtra("callId") ?: ""
         if (callId.isEmpty()) { finish(); return }
 
-        title = "مكالمة من متصل الستيكر"
+        Ui.setup(this)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         // صلاحية المايك
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -70,42 +76,75 @@ class CallActivity : Activity() {
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
         am.mode = AudioManager.MODE_IN_COMMUNICATION
 
-        val box = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.BG)
             setPadding(dp(16), dp(24), dp(16), dp(16))
         }
 
-        tvStatus = TextView(this).apply {
-            text = "جاري توصيل الصوت..."
-            textSize = 16f
-            setPadding(0, dp(8), 0, dp(12))
+        // بطاقة الحالة: نقطة + حالة + مدة
+        val statusCard = Ui.card(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val sRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val dot = View(this).apply { background = Ui.circle(Ui.GREEN) }
+        sRow.addView(dot, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(10) })
+        tvStatus = Ui.text(this, "جاري توصيل الصوت...", 15f, Ui.INK, true)
+        sRow.addView(tvStatus, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chrono = Chronometer(this).apply {
+            setTextColor(Ui.GREEN); textSize = 18f; typeface = Typeface.DEFAULT_BOLD
+            textDirection = View.TEXT_DIRECTION_LTR
+            base = SystemClock.elapsedRealtime(); start()
         }
-        box.addView(tvStatus)
+        sRow.addView(chrono)
+        statusCard.addView(sRow)
+        root.addView(statusCard)
+        android.animation.ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.2f).apply {
+            duration = 800; repeatCount = android.animation.ObjectAnimator.INFINITE
+            repeatMode = android.animation.ObjectAnimator.REVERSE; start()
+        }
 
-        msgsList = ListView(this)
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, rows)
-        msgsList.adapter = adapter
-        box.addView(msgsList)
+        // الرسائل كفقاعات
+        msgScroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        msgBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+        msgScroll.addView(msgBox)
+        root.addView(msgScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
 
-        edMsg = EditText(this).apply { hint = "رسالة سريعة للمتصل..." }
-        box.addView(edMsg)
+        // ردود سريعة
+        val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (q in listOf("جاي حالاً", "دقيقة وأوصل", "استنى شوية", "شكراً")) {
+            chipsRow.addView(Ui.chip(this, q).apply {
+                setPadding(dp(14), dp(9), dp(14), dp(9))
+                setOnClickListener { sendMsg(q) }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        }
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; addView(chipsRow)
+        }, Ui.lp(this, 4))
 
-        val btnSend = Button(this).apply { text = "إرسال الرسالة" }
-        btnSend.setOnClickListener { sendMsg() }
-        box.addView(btnSend)
+        // حقل الرسالة + إرسال
+        val sendRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        edMsg = Ui.input(this, "اكتب رسالة للمتصل...")
+        sendRow.addView(edMsg, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        val btnSend = Ui.button(this, "إرسال", size = 14f).apply { setOnClickListener { sendMsg(edMsg.text.toString()) } }
+        sendRow.addView(btnSend, LinearLayout.LayoutParams(-2, -2))
+        root.addView(sendRow, Ui.lp(this, 10))
 
-        val btnSpeaker = Button(this).apply { text = "تشغيل مكبر الصوت" }
+        // التحكم: مكبر الصوت + إنهاء
+        val ctrl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnSpeaker = Ui.button(this, "🔊 مكبر الصوت", Ui.CARD2, Ui.INK, Ui.LINE, 14.5f)
         btnSpeaker.setOnClickListener {
             am.isSpeakerphoneOn = !am.isSpeakerphoneOn
-            btnSpeaker.text = if (am.isSpeakerphoneOn) "إيقاف مكبر الصوت" else "تشغيل مكبر الصوت"
+            val on = am.isSpeakerphoneOn
+            btnSpeaker.text = if (on) "🔊 المكبر شغال" else "🔊 مكبر الصوت"
+            btnSpeaker.background = Ui.ripple(this, Ui.shape(this, if (on) 0xFF1D3A28.toInt() else Ui.CARD2, 16,
+                if (on) 0xFF2F6B45.toInt() else Ui.LINE))
         }
-        box.addView(btnSpeaker)
-
-        val btnEnd = Button(this).apply { text = "إنهاء المكالمة" }
+        val btnEnd = Ui.button(this, "إنهاء", Ui.RED, Color.WHITE, size = 14.5f)
         btnEnd.setOnClickListener { endCall(true) }
-        box.addView(btnEnd)
+        ctrl.addView(btnSpeaker, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        ctrl.addView(btnEnd, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(ctrl, Ui.lp(this, 12))
 
-        setContentView(box)
+        setContentView(root)
 
         initWebrtc()
         listenSignals()
@@ -229,19 +268,27 @@ class CallActivity : Activity() {
         messagesReg = db.collection("calls").document(callId)
             .collection("messages").orderBy("createdAt").addSnapshotListener { snap, e ->
                 if (e != null || snap == null) return@addSnapshotListener
-                rows.clear()
+                msgBox.removeAllViews()
                 for (d in snap.documents) {
-                    val from = d.getString("from") ?: "?"
+                    val mine = (d.getString("from") ?: "") == "owner"
                     val text = d.getString("text") ?: ""
-                    rows.add(if (from == "owner") "أنت: $text" else "المتصل: $text")
+                    val bubble = Ui.text(this, text, 14.5f, if (mine) 0xFFC9F7DD.toInt() else Ui.INK).apply {
+                        background = Ui.shape(this@CallActivity, if (mine) 0xFF12331F.toInt() else Ui.CARD2, 16,
+                            if (mine) 0xFF1E5A38.toInt() else Ui.LINE)
+                        setPadding(dp(14), dp(9), dp(14), dp(9))
+                        maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                    }
+                    msgBox.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+                        topMargin = dp(6)
+                        gravity = if (mine) Gravity.START else Gravity.END
+                    })
                 }
-                adapter.notifyDataSetChanged()
-                if (rows.isNotEmpty()) msgsList.setSelection(rows.size - 1)
+                msgScroll.post { msgScroll.fullScroll(View.FOCUS_DOWN) }
             }
     }
 
-    private fun sendMsg() {
-        val t = edMsg.text.toString().trim()
+    private fun sendMsg(text: String) {
+        val t = text.trim()
         if (t.isEmpty()) return
         val m = hashMapOf<String, Any>(
             "from" to "owner",

@@ -68,29 +68,41 @@ class FCMService : FirebaseMessagingService() {
             nm.createNotificationChannel(ch)
         }
 
-        val n: Notification
+        fun actionIntent(extra: String, req: Int): PendingIntent {
+            val ai = Intent(this, IncomingCallActivity::class.java)
+            ai.putExtra("callId", callId); ai.putExtra("code", code); ai.putExtra(extra, true)
+            ai.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return PendingIntent.getActivity(
+                this, callId.hashCode() + req, ai,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+        val title = "📞 مكالمة واردة"
+        val text = "شخص عند سيارتك يطلب التواصل معك"
+        val big = "شخص مسح ستيكر عربيتك ويطلب التواصل معك الآن.\nالكود: $code"
+        val green = 0xFF22C55E.toInt()
+
+        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, channelId) else Notification.Builder(this)
+        b.setContentTitle(title)
+            .setContentText(text)
+            .setSubText(code)
+            .setStyle(Notification.BigTextStyle().bigText(big))
+            .setSmallIcon(R.drawable.ic_stat_call)
+            .setColor(green)
+            .setContentIntent(pi)
+            .addAction(Notification.Action.Builder(null, "رفض", actionIntent("autoReject", 1)).build())
+            .addAction(Notification.Action.Builder(null, "رد", actionIntent("autoAccept", 2)).build())
+            .setCategory(Notification.CATEGORY_CALL)
+            .setAutoCancel(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            n = Notification.Builder(this, channelId)
-                .setContentTitle("في حد مسح ستيكر عربيتك")
-                .setContentText("الكود: $code - دوس لعرض المكالمة")
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentIntent(pi)
-                .setFullScreenIntent(pi, true)
-                .setCategory(Notification.CATEGORY_CALL)
+            b.setFullScreenIntent(pi, true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setTimeoutAfter(45000)
-                .setAutoCancel(true)
-                .build()
         } else {
-            n = Notification.Builder(this)
-                .setContentTitle("في حد مسح ستيكر عربيتك")
-                .setContentText("الكود: $code - دوس لعرض المكالمة")
-                .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                .setContentIntent(pi)
-                .setPriority(Notification.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .build()
+            @Suppress("DEPRECATION")
+            b.setPriority(Notification.PRIORITY_HIGH)
         }
+        val n: Notification = b.build()
 
         nm.notify(1001, n)
 

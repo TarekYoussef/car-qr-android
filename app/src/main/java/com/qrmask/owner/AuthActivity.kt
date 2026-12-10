@@ -1,11 +1,9 @@
 package com.qrmask.owner
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
-import android.text.InputType
+import android.view.Gravity
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
 
@@ -18,11 +16,6 @@ class AuthActivity : Activity() {
     private lateinit var btnSignup: Button
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    private fun field(hint: String, password: Boolean = false) = EditText(this).apply {
-        this.hint = hint
-        if (password) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-    }
 
     private fun friendly(e: Exception?): String {
         val m = e?.message ?: ""
@@ -51,43 +44,47 @@ class AuthActivity : Activity() {
         // لو داخل بس مش مؤكد - اخرجه الأول
         if (current != null) auth.signOut()
 
+        Ui.setup(this)
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(48), dp(24), dp(24))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(64), dp(24), dp(32))
         }
 
         box.addView(TextView(this).apply {
-            text = "سجّل دخول أو أنشئ حساب جديد"
-            textSize = 18f
-        })
+            text = "🚗"; textSize = 44f; gravity = Gravity.CENTER
+            background = Ui.circle(0xFF10281C.toInt())
+        }, LinearLayout.LayoutParams(dp(92), dp(92)))
+        box.addView(Ui.text(this, "QRMASK", 28f, Ui.GREEN, true).apply {
+            letterSpacing = 0.2f; gravity = Gravity.CENTER
+        }, Ui.lp(this, 18))
+        box.addView(Ui.text(this, "ملصق ذكي لسيارتك — رقمك يفضل مخفي", 14f, Ui.MUTED).apply {
+            gravity = Gravity.CENTER
+        }, Ui.lp(this, 6))
 
-        edEmail = field("البريد الإلكتروني")
-        edPass  = field("كلمة المرور (6 أحرف على الأقل)", true)
-
-        btnLogin = Button(this).apply { text = "دخول" }
+        val form = Ui.card(this)
+        edEmail = Ui.input(this, "البريد الإلكتروني", email = true)
+        edPass  = Ui.input(this, "كلمة المرور (6 أحرف على الأقل)", password = true)
+        btnLogin = Ui.button(this, "دخول")
         btnLogin.setOnClickListener { login() }
-
-        btnSignup = Button(this).apply { text = "إنشاء حساب جديد" }
+        btnSignup = Ui.button(this, "إنشاء حساب جديد", Ui.CARD2, Ui.INK, Ui.LINE)
         btnSignup.setOnClickListener { signup() }
-
-        val tvForgot = TextView(this).apply {
-            text = "نسيت كلمة المرور؟"
-            setTextColor(Color.BLUE)
-            setPadding(0, dp(16), 0, 0)
+        val tvForgot = Ui.text(this, "نسيت كلمة المرور؟", 14f, 0xFF38BDF8.toInt()).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(8))
+            setOnClickListener { forgot() }
         }
-        tvForgot.setOnClickListener { forgot() }
+        form.addView(edEmail, Ui.lp(this, 0))
+        form.addView(edPass, Ui.lp(this, 12))
+        form.addView(btnLogin, Ui.lp(this, 18))
+        form.addView(btnSignup, Ui.lp(this, 10))
+        form.addView(tvForgot, Ui.lp(this, 6))
+        box.addView(form, Ui.lp(this, 32))
 
-        val p = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
-
-        box.addView(edEmail, p)
-        box.addView(edPass, p)
-        box.addView(btnLogin, p)
-        box.addView(btnSignup, p)
-        box.addView(tvForgot, p)
-
-        setContentView(ScrollView(this).apply { addView(box) })
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Ui.BG); isFillViewport = true; addView(box)
+        })
     }
 
     // إنشاء حساب: بدل فتح MainActivity مباشرة - نبعت رسالة تأكيد ونمنع الدخول قبلها
@@ -109,7 +106,7 @@ class AuthActivity : Activity() {
                 user.sendEmailVerification().addOnCompleteListener { t ->
                     if (t.isSuccessful) {
                         auth.signOut()
-                        AlertDialog.Builder(this)
+                        Ui.dialog(this)
                             .setTitle("فعّل بريدك الأول")
                             .setMessage(
                                 "بعتنا رسالة تأكيد على:\n$email\n\n" +
@@ -160,7 +157,7 @@ class AuthActivity : Activity() {
                     finish()
                 } else {
                     auth.signOut()
-                    AlertDialog.Builder(this)
+                    Ui.dialog(this)
                         .setTitle("بريدك مش متأكد")
                         .setMessage("اضغط رابط التأكيد اللي بعناه على $email الأول.\nلو الرسالة وصلتش نقدر نبعتهم تاني.")
                         .setPositiveButton("إعادة الإرسال") { _, _ -> resendVerification(email, pass) }

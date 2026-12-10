@@ -9,6 +9,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
@@ -21,6 +26,9 @@ class IncomingCallActivity : Activity() {
     private lateinit var db: FirebaseFirestore
     private lateinit var callId: String
     private var answered = false
+    private lateinit var tvCountdown: TextView
+    private lateinit var btnAcceptV: View
+    private lateinit var btnRejectV: View
     private var player: MediaPlayer? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -65,49 +73,118 @@ class IncomingCallActivity : Activity() {
         val code = intent.getStringExtra("code") ?: ""
         if (callId.isEmpty()) { finish(); return }
 
-        title = "مكالمة واردة"
+        Ui.setup(this, 0xFF070B14.toInt())
 
-        val box = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF12304A.toInt(), 0xFF0A0F1C.toInt(), 0xFF070B14.toInt())
+            )
+        }
+        val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(56), dp(24), dp(24))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(72), dp(24), dp(48))
         }
 
-        box.addView(TextView(this).apply {
-            text = "في حد مسح ستيكر عربيتك دلوقتي"
-            textSize = 20f
-            setPadding(0, dp(8), 0, dp(16))
-        })
-        box.addView(TextView(this).apply {
-            text = "الكود: $code"
-            textSize = 26f
-            setPadding(0, 0, 0, dp(8))
-        })
-        box.addView(TextView(this).apply {
-            text = "المتصل مستني ردك - لو ما رديتش خلال 45 ثانية هيتقفل المكالمة تلقائياً."
-            textSize = 14f
-            setPadding(0, 0, 0, dp(24))
+        col.addView(Ui.text(this, "مكالمة واردة", 15f, Ui.GREEN, true).apply {
+            letterSpacing = 0.1f; gravity = Gravity.CENTER
         })
 
-        val btnAccept = Button(this).apply { text = "قبول المكالمة" }
-        btnAccept.setOnClickListener { accept(btnAccept) }
-        box.addView(btnAccept)
+        // أيقونة نابضة
+        val avatarBox = FrameLayout(this)
+        val pulse1 = View(this).apply { background = Ui.circle(0x3322C55E) }
+        val pulse2 = View(this).apply { background = Ui.circle(0x2222C55E) }
+        val avatar = TextView(this).apply {
+            text = "🚗"; textSize = 46f; gravity = Gravity.CENTER
+            background = Ui.circle(0xFF15304A.toInt())
+        }
+        avatarBox.addView(pulse2, FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
+        avatarBox.addView(pulse1, FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER))
+        avatarBox.addView(avatar, FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER))
+        col.addView(avatarBox, Ui.lp(this, 36).apply { height = dp(210) })
+        for ((v, delay) in listOf(pulse1 to 0L, pulse2 to 500L)) {
+            ObjectAnimator.ofPropertyValuesHolder(
+                v,
+                PropertyValuesHolder.ofFloat("scaleX", 0.85f, 1.12f),
+                PropertyValuesHolder.ofFloat("scaleY", 0.85f, 1.12f),
+                PropertyValuesHolder.ofFloat("alpha", 1f, 0.25f)
+            ).apply {
+                duration = 1300; startDelay = delay
+                repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE
+                start()
+            }
+        }
 
-        val btnReject = Button(this).apply { text = "رفض المكالمة" }
-        btnReject.setOnClickListener { reject() }
-        box.addView(btnReject)
+        col.addView(Ui.text(this, "في حد عند عربيتك", 24f, Ui.INK, true).apply { gravity = Gravity.CENTER },
+            Ui.lp(this, 28))
+        col.addView(Ui.text(this, code, 15f, Ui.MUTED).apply {
+            gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; letterSpacing = 0.08f
+        }, Ui.lp(this, 8))
+        tvCountdown = Ui.text(this, "", 13.5f, Ui.MUTED).apply { gravity = Gravity.CENTER }
+        col.addView(tvCountdown, Ui.lp(this, 10))
 
-        setContentView(box)
+        // مساحة مرنة
+        col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        // أزرار دائرية: رفض / رد
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            weightSum = 2f
+        }
+        fun round(emoji: String, label: String, color: Int, onClick: (View) -> Unit): LinearLayout {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            val b = TextView(this).apply {
+                text = emoji; textSize = 30f; gravity = Gravity.CENTER
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), Ui.circle(color), null)
+                setOnClickListener(onClick)
+            }
+            box.addView(b, LinearLayout.LayoutParams(dp(76), dp(76)))
+            box.addView(Ui.text(this, label, 14f, Ui.INK, true).apply { gravity = Gravity.CENTER }, Ui.lp(this, 10))
+            return box
+        }
+        btnRejectV = round("✕", "رفض", Ui.RED) { reject() }
+        btnAcceptV = round("📞", "رد", Ui.GREEN_DK) { accept(it) }
+        row.addView(btnRejectV, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(btnAcceptV, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        col.addView(row, Ui.lp(this, 0))
+
+        root.addView(col, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+
+        // عد تنازلي ظاهر للمستخدم
+        val start = System.currentTimeMillis()
+        val tick = object : Runnable {
+            override fun run() {
+                val left = 45 - ((System.currentTimeMillis() - start) / 1000).toInt()
+                if (left > 0) { tvCountdown.text = "تنتهي خلال $left ث"; handler.postDelayed(this, 500) }
+            }
+        }
+        handler.post(tick)
 
         startRing()
         // مهلة: لو ما ردش خلال 45 ثانية - رفض تلقائي
         handler.postDelayed({ if (!answered) reject() }, 45000)
+
+        // أزرار الإشعار (رد / رفض)
+        if (intent.getBooleanExtra("autoReject", false)) reject()
+        else if (intent.getBooleanExtra("autoAccept", false)) accept(btnAcceptV)
     }
 
-    private fun accept(btn: Button) {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("autoReject", false)) reject()
+        else if (intent.getBooleanExtra("autoAccept", false)) accept(btnAcceptV)
+    }
+
+    private fun accept(btn: View) {
         if (answered) return
         answered = true
         stopRing(); handler.removeCallbacksAndMessages(null)
-        btn.isEnabled = false
+        btn.isEnabled = false; btn.alpha = 0.5f
         db.collection("calls").document(callId)
             .update("status", "accepted", "answeredAt", FieldValue.serverTimestamp())
             .addOnSuccessListener {
@@ -118,7 +195,7 @@ class IncomingCallActivity : Activity() {
             }
             .addOnFailureListener { e ->
                 answered = false
-                btn.isEnabled = true
+                btn.isEnabled = true; btn.alpha = 1f
                 Toast.makeText(this, "تعذر قبول المكالمة: ${e.message}", Toast.LENGTH_LONG).show()
             }
     }

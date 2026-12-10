@@ -23,8 +23,8 @@ class VerifyActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = 0xFF0B1220.toInt()
-        window.navigationBarColor = 0xFF0B1220.toInt()
+        window.statusBarColor = Ui.BG
+        window.navigationBarColor = Ui.BG
 
         val email = intent.getStringExtra("email") ?: ""
         buildUi(email)
@@ -70,7 +70,7 @@ class VerifyActivity : Activity() {
 
     private fun buildUi(email: String) {
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(0xFF0B1220.toInt())
+        scroll.setBackgroundColor(Ui.BG)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(24), dp(24), dp(24), dp(24))
@@ -99,7 +99,7 @@ class VerifyActivity : Activity() {
         statusText.gravity = Gravity.CENTER
         addCol(col, statusText, 20)
 
-        checkButton = bigButton("تحقق الآن", 0xFF38BDF8.toInt(), 0xFF05243A.toInt())
+        checkButton = bigButton("تحقق الآن", Ui.GREEN, Ui.ON_GREEN)
         checkButton.setOnClickListener { checkVerified() }
         addCol(col, checkButton, 8)
 

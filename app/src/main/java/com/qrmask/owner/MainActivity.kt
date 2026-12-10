@@ -2,7 +2,6 @@ package com.qrmask.owner
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -10,6 +9,7 @@ import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -30,15 +30,14 @@ class MainActivity : Activity() {
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
     private lateinit var uid: String
-    private lateinit var listView: ListView
-    private lateinit var adapter: ArrayAdapter<String>
-    private val rows = mutableListOf<String>()
+    private lateinit var cardsBox: LinearLayout
     private val docs = mutableListOf<DocumentSnapshot>()
+    private val phones = mutableMapOf<String, String>()
     private var carsReg: ListenerRegistration? = null
     private var callsReg: ListenerRegistration? = null
     private var autoCreateTried = false
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = Ui.dp(this, v)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +50,7 @@ class MainActivity : Activity() {
             finish(); return
         }
         uid = user.uid
-        title = "أكواد سياراتي"
+        Ui.setup(this)
 
         // صلاحية الإشعارات (أندرويد 13+) - من غيرها مافيش رن والتطبيق مقفول
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -60,54 +59,122 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
         }
 
-        val box = LinearLayout(this).apply {
+        val root = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
+
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(16))
+            setPadding(dp(18), dp(20), dp(18), dp(110))
         }
 
-        box.addView(TextView(this).apply {
-            text = "دوس على أي كود لنسخ لينك الستيكر.\nضغط مطوّل على الكود = تعديل أو حذف."
-            setPadding(0, dp(4), 0, dp(8))
+        // رأس الشاشة: الشعار + خروج
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBox.addView(Ui.text(this, "QRMASK", 22f, Ui.GREEN, true).apply { letterSpacing = 0.15f })
+        titleBox.addView(Ui.text(this, "أكواد سياراتي", 14f, Ui.MUTED))
+        header.addView(titleBox, LinearLayout.LayoutParams(0, ViewGroupWrap, 1f))
+        val btnLogout = Ui.chip(this, "خروج", Ui.RED).apply {
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+            setOnClickListener {
+                Ui.dialog(this@MainActivity)
+                    .setTitle("تسجيل الخروج")
+                    .setMessage("لو خرجت مش هتستقبل مكالمات لحد ما تدخل تاني.")
+                    .setPositiveButton("خروج") { _, _ ->
+                        carsReg?.remove(); callsReg?.remove()
+                        auth.signOut()
+                        startActivity(Intent(this@MainActivity, AuthActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        finish()
+                    }
+                    .setNegativeButton("إلغاء", null).show()
+            }
+        }
+        header.addView(btnLogout)
+        col.addView(header)
+
+        col.addView(Ui.text(this, "اضغط «نسخ الرابط» وحطه في الـ QR على الستيكر.", 13.5f, Ui.MUTED),
+            Ui.lp(this, 14))
+
+        cardsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(cardsBox, Ui.lp(this, 6))
+
+        scroll.addView(col)
+        root.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+
+        // زر عائم لإضافة كود جديد
+        val fab = Ui.button(this, "+  كود جديد").apply { setOnClickListener { addCar() } }
+        root.addView(fab, FrameLayout.LayoutParams(-1, -2).apply {
+            gravity = Gravity.BOTTOM
+            setMargins(dp(18), 0, dp(18), dp(20))
         })
 
-        val btnAdd = Button(this).apply { text = "إضافة كود سيارة جديد" }
-        btnAdd.setOnClickListener { addCar() }
-        box.addView(btnAdd)
-
-        listView = ListView(this)
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, rows)
-        listView.adapter = adapter
-        box.addView(listView)
-
-        val btnLogout = Button(this).apply { text = "تسجيل خروج" }
-        btnLogout.setOnClickListener {
-            carsReg?.remove(); callsReg?.remove()
-            auth.signOut()
-            startActivity(Intent(this, AuthActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            finish()
-        }
-        box.addView(btnLogout)
-
-        setContentView(box)
-
-        listView.setOnItemClickListener { _, _, pos, _ ->
-            val d = docs.getOrNull(pos) ?: return@setOnItemClickListener
-            val link = "$STICKER_BASE?code=${d.id}"
-            val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cb.setPrimaryClip(ClipData.newPlainText("qr", link))
-            Toast.makeText(this, "اتنسخ لينك الستيكر:\n$link", Toast.LENGTH_LONG).show()
-        }
-
-        listView.setOnItemLongClickListener { _, _, pos, _ ->
-            val d = docs.getOrNull(pos) ?: return@setOnItemLongClickListener true
-            showItemMenu(d)
-            true
-        }
+        setContentView(root)
+        renderCards()
 
         listenCars()
         listenIncomingCalls()
         uploadFcmToken()
+    }
+
+    private val ViewGroupWrap = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+
+    // رسم كروت الأكواد
+    private fun renderCards() {
+        cardsBox.removeAllViews()
+        if (docs.isEmpty()) {
+            val empty = Ui.card(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            empty.addView(Ui.text(this, "🚗", 40f).apply { gravity = Gravity.CENTER })
+            empty.addView(Ui.text(this, "لسه مفيش أكواد", 17f, Ui.INK, true).apply { gravity = Gravity.CENTER })
+            empty.addView(Ui.text(this, "جاري إنشاء أول كود لك...", 13.5f, Ui.MUTED).apply { gravity = Gravity.CENTER })
+            cardsBox.addView(empty, Ui.lp(this, 14))
+            return
+        }
+        for (d in docs) cardsBox.addView(carCard(d), Ui.lp(this, 14))
+    }
+
+    private fun carCard(d: DocumentSnapshot): LinearLayout {
+        val card = Ui.card(this)
+        val name = d.getString("name") ?: ""
+        val phone = phones[d.id]
+
+        // سطر الكود + شارة
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(Ui.text(this, d.id, 19f, Ui.GREEN, true).apply { letterSpacing = 0.06f; textDirection = android.view.View.TEXT_DIRECTION_LTR },
+            LinearLayout.LayoutParams(0, ViewGroupWrap, 1f))
+        top.addView(Ui.text(this, "● فعّال", 12f, Ui.GREEN, true).apply {
+            background = Ui.shape(this@MainActivity, 0xFF10281C.toInt(), 20, 0xFF1E5A38.toInt())
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        })
+        card.addView(top)
+
+        card.addView(Ui.text(this, if (name.isNotEmpty()) name else "بدون اسم — اضغط تعديل", 15.5f,
+            if (name.isNotEmpty()) Ui.INK else Ui.MUTED), Ui.lp(this, 10))
+        val phoneTxt = when {
+            phone == null -> ""
+            phone.isNotEmpty() -> "📱 $phone"
+            else -> "📱 لسه مفيش رقم تواصل"
+        }
+        if (phoneTxt.isNotEmpty()) card.addView(Ui.text(this, phoneTxt, 13.5f, Ui.MUTED), Ui.lp(this, 4))
+
+        // إجراءات واضحة بدل الضغط المطوّل
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun add(t: String, fg: Int, click: () -> Unit) {
+            val c = Ui.chip(this, t, fg).apply { setOnClickListener { click() } }
+            actions.addView(c, LinearLayout.LayoutParams(0, ViewGroupWrap, 1f).apply { marginEnd = dp(8) })
+        }
+        add("🔗 نسخ الرابط", Ui.INK) {
+            val link = "$STICKER_BASE?code=${d.id}"
+            val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cb.setPrimaryClip(ClipData.newPlainText("qr", link))
+            Toast.makeText(this, "اتنسخ لينك الستيكر", Toast.LENGTH_SHORT).show()
+        }
+        add("✏️ تعديل", Ui.INK) { editCar(d) }
+        add("🗑 حذف", Ui.RED) { confirmDelete(d.id) }
+        card.addView(actions, Ui.lp(this, 14))
+        return card
     }
 
     // قائمة أكواد المستخدم (لايف) + الميزة: أول كود بينشأ تلقائياً لو الحساب فاضي
@@ -119,23 +186,33 @@ class MainActivity : Activity() {
                     Toast.makeText(this, "خطأ قراءة الأكواد: ${e.message}", Toast.LENGTH_LONG).show()
                     return@addSnapshotListener
                 }
-                rows.clear(); docs.clear()
-                for (d in snap!!.documents) {
-                    docs.add(d)
-                    val phone = d.getString("phone") ?: ""
-                    val name  = d.getString("name") ?: ""
-                    rows.add(
-                        "الكود: ${d.id}" +
-                        (if (name.isNotEmpty()) "\n$name" else "") +
-                        (if (phone.isNotEmpty()) "\nتواصل: $phone" else "\nلسه مفيش رقم - ضغط مطوّل وعدّل")
-                    )
-                }
-                adapter.notifyDataSetChanged()
-                if (rows.isEmpty() && !autoCreateTried) {
+                docs.clear()
+                for (d in snap!!.documents) { docs.add(d); loadPhone(d) }
+                renderCards()
+                if (docs.isEmpty() && !autoCreateTried) {
                     autoCreateTried = true
                     addCar()
                 }
             }
+    }
+
+    // رقم التليفون بيتخزن في مستند خاص (codes/{code}/private/info) - المالك بس يقراه
+    // عشان صفحة المتصل (اللي بتقرأ مستند الكود علناً) ما تقدرش تشوفه
+    private fun privRef(code: String) =
+        db.collection("codes").document(code).collection("private").document("info")
+
+    // تحميل الرقم من المستند الخاص + ترحيل تلقائي للأرقام القديمة اللي كانت في مستند الكود العلني
+    private fun loadPhone(d: DocumentSnapshot) {
+        val legacy = d.getString("phone") ?: ""
+        if (legacy.isNotEmpty()) {
+            privRef(d.id).set(mapOf("phone" to legacy)).addOnSuccessListener {
+                db.collection("codes").document(d.id).update("phone", FieldValue.delete())
+            }
+        }
+        privRef(d.id).get().addOnSuccessListener { p ->
+            phones[d.id] = p.getString("phone") ?: legacy
+            renderCards()
+        }
     }
 
     // إنشاء كود جديد تلقائي (CAR-XXXXXX) مع ملف فارغ يعدله صاحبه
@@ -144,13 +221,12 @@ class MainActivity : Activity() {
         val data = hashMapOf<String, Any>(
             "owner" to uid,
             "name" to "",
-            "phone" to "",
             "message" to "",
             "createdAt" to FieldValue.serverTimestamp()
         )
         db.collection("codes").document(code).set(data)
             .addOnSuccessListener {
-                Toast.makeText(this, "اتأنشأ الكود: $code - دوس عليه لنسخ اللينك", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "اتأنشأ الكود: $code", Toast.LENGTH_LONG).show()
             }
             .addOnFailureListener { e ->
                 Toast.makeText(this, "فشل إنشاء الكود: ${e.message}", Toast.LENGTH_LONG).show()
@@ -166,48 +242,42 @@ class MainActivity : Activity() {
         return sb.toString()
     }
 
-    private fun showItemMenu(d: DocumentSnapshot) {
-        val code = d.id
-        val options = arrayOf("تعديل بيانات العربية", "نسخ لينك الستيكر", "حذف الكود")
-        AlertDialog.Builder(this)
-            .setTitle("الكود: $code")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> editCar(d)
-                    1 -> {
-                        val link = "$STICKER_BASE?code=$code"
-                        val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                        cb.setPrimaryClip(ClipData.newPlainText("qr", link))
-                        Toast.makeText(this, "اتنسخ:\n$link", Toast.LENGTH_LONG).show()
-                    }
-                    2 -> confirmDelete(code)
-                }
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
+    private fun editCar(d: DocumentSnapshot) {
+        privRef(d.id).get().addOnCompleteListener { t ->
+            val phone = (if (t.isSuccessful) t.result?.getString("phone") else null)
+                ?: d.getString("phone") ?: ""
+            showEditDialog(d, phone)
+        }
     }
 
-    private fun editCar(d: DocumentSnapshot) {
+    private fun showEditDialog(d: DocumentSnapshot, currentPhone: String) {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
         }
-        val edName  = EditText(this).apply { hint = "بيانات العربية"; setText(d.getString("name") ?: "") }
-        val edPhone = EditText(this).apply { hint = "رقم التواصل"; setText(d.getString("phone") ?: "") }
-        val edMsg   = EditText(this).apply { hint = "رسالة تظهر للمتصل"; setText(d.getString("message") ?: "") }
-        box.addView(edName); box.addView(edPhone); box.addView(edMsg)
+        val edName  = Ui.input(this, "بيانات العربية (مثال: تويوتا بيضاء)").apply { setText(d.getString("name") ?: "") }
+        val edPhone = Ui.input(this, "رقم التواصل").apply { setText(currentPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
+        val edMsg   = Ui.input(this, "رسالة تظهر للمتصل").apply { setText(d.getString("message") ?: "") }
+        box.addView(edName, Ui.lp(this, 6)); box.addView(edPhone, Ui.lp(this, 10)); box.addView(edMsg, Ui.lp(this, 10))
 
-        AlertDialog.Builder(this)
-            .setTitle("تعديل: ${d.id}")
+        Ui.dialog(this)
+            .setTitle("تعديل ${d.id}")
             .setView(box)
             .setPositiveButton("حفظ") { _, _ ->
-                db.collection("codes").document(d.id)
-                    .update(
-                        "name", edName.text.toString().trim(),
-                        "phone", edPhone.text.toString().trim(),
-                        "message", edMsg.text.toString().trim()
-                    )
-                    .addOnSuccessListener { Toast.makeText(this, "اتحفظ التعديل", Toast.LENGTH_SHORT).show() }
+                val newPhone = edPhone.text.toString().trim()
+                privRef(d.id).set(mapOf("phone" to newPhone))
+                    .continueWithTask {
+                        db.collection("codes").document(d.id)
+                            .update(
+                                "name", edName.text.toString().trim(),
+                                "message", edMsg.text.toString().trim(),
+                                "phone", FieldValue.delete()
+                            )
+                    }
+                    .addOnSuccessListener {
+                        phones[d.id] = newPhone
+                        Toast.makeText(this, "اتحفظ التعديل", Toast.LENGTH_SHORT).show()
+                    }
                     .addOnFailureListener { e ->
                         Toast.makeText(this, "فشل الحفظ: ${e.message}", Toast.LENGTH_LONG).show()
                     }
@@ -217,11 +287,11 @@ class MainActivity : Activity() {
     }
 
     private fun confirmDelete(code: String) {
-        AlertDialog.Builder(this)
+        Ui.dialog(this)
             .setTitle("حذف الكود $code")
             .setMessage("هيتشال نهائي والمتصل مش هيعرف يوصل بيك بعد كده. متأكد؟")
             .setPositiveButton("حذف") { _, _ ->
-                db.collection("codes").document(code).delete()
+                privRef(code).delete().continueWithTask { db.collection("codes").document(code).delete() }
                     .addOnSuccessListener { Toast.makeText(this, "اتحذف", Toast.LENGTH_SHORT).show() }
                     .addOnFailureListener { e ->
                         Toast.makeText(this, "فشل الحذف: ${e.message}", Toast.LENGTH_LONG).show()
