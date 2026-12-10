@@ -6,10 +6,12 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.*
+import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -69,6 +71,46 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, dp(8))
         })
 
+        // حماية الرن: استثناء التطبيق من قيود البطارية - أهم إعداد عشان الرن يشتغل والتطبيق مقفول
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            box.addView(Button(this).apply {
+                text = "خطوة مهمة: فعّل حماية الرن (اضغط ووافق)"
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")))
+                    } catch (e: Exception) {
+                        Toast.makeText(this@MainActivity,
+                            "افتح إعدادات البطارية واعمل استثناء لتطبيق QR Mask",
+                            Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+        }
+
+        // أندرويد 14+: صلاحية إشعار ملء الشاشة (شاشة الرن فوق القفل) لازم تتفعل يدوياً
+        if (Build.VERSION.SDK_INT >= 34) {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (!nm.canUseFullScreenIntent()) {
+                box.addView(Button(this).apply {
+                    text = "فعّل ظهور المكالمة فوق الشاشة المقفولة"
+                    setOnClickListener {
+                        try {
+                            startActivity(Intent(
+                                android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                Uri.parse("package:$packageName")))
+                        } catch (e: Exception) {
+                            Toast.makeText(this@MainActivity,
+                                "افتح: الإعدادات ← التطبيقات ← QR Mask ← الإشعارات",
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }
+                })
+            }
+        }
+
         val btnAdd = Button(this).apply { text = "إضافة كود سيارة جديد" }
         btnAdd.setOnClickListener { addCar() }
         box.addView(btnAdd)
@@ -103,6 +145,9 @@ class MainActivity : Activity() {
             showItemMenu(d)
             true
         }
+
+        // خدمة الرن الدائمة - تراقب المكالمات الواردة حتى والتطبيق مقفول تماماً
+        ContextCompat.startForegroundService(this, Intent(this, RingService::class.java))
 
         listenCars()
         listenIncomingCalls()
