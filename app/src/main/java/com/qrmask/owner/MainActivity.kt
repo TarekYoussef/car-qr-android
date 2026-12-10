@@ -11,7 +11,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.*
-import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -145,9 +144,6 @@ class MainActivity : Activity() {
             showItemMenu(d)
             true
         }
-
-        // خدمة الرن الدائمة - تراقب المكالمات الواردة حتى والتطبيق مقفول تماماً
-        ContextCompat.startForegroundService(this, Intent(this, RingService::class.java))
 
         listenCars()
         listenIncomingCalls()
