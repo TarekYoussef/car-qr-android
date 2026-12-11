@@ -53,6 +53,8 @@ class CallActivity : Activity() {
     private var localAudio: AudioTrack? = null
     private var muted = false
     private var ending = false
+    private val pendingIce = mutableListOf<IceCandidate>()
+    private var remoteSet = false
     private val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -197,9 +199,7 @@ class CallActivity : Activity() {
         val audioTrack: AudioTrack = factory!!.createAudioTrack("audio0", audioSource)
         localAudio = audioTrack
 
-        val config = PeerConnection.RTCConfiguration(
-            listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
-        )
+        val config = PeerConnection.RTCConfiguration(RtcConfig.iceServers())
         config.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
 
         peer = factory!!.createPeerConnection(config, object : PeerConnection.Observer {
@@ -218,6 +218,7 @@ class CallActivity : Activity() {
                             "المكالمة متصلة - اتكلم براحتك"
                         PeerConnection.IceConnectionState.FAILED ->
                             "تعذر توصيل الصوت - استخدم الرسائل السريعة"
+                        PeerConnection.IceConnectionState.DISCONNECTED -> "الاتصال ضعيف... بنحاول نرجّعه"
                         PeerConnection.IceConnectionState.CLOSED -> "اتقفلت قناة الصوت"
                         else -> "جاري توصيل الصوت..."
                     }
@@ -252,7 +253,13 @@ class CallActivity : Activity() {
                                 SessionDescription.Type.OFFER, d.getString("sdp") ?: "")
                             peer?.setRemoteDescription(object : SdpObserver {
                                 override fun onCreateSuccess(p: SessionDescription?) {}
-                                override fun onSetSuccess() { makeAnswer() }
+                                override fun onSetSuccess() {
+                                    // الـ candidates ممكن توصل قبل الـ offer (ترتيب Firestore مش مضمون) -> بنخزنها ونطبقها بعد الـ offer
+                                    remoteSet = true
+                                    pendingIce.forEach { peer?.addIceCandidate(it) }
+                                    pendingIce.clear()
+                                    makeAnswer()
+                                }
                                 override fun onCreateFailure(p: String?) {}
                                 override fun onSetFailure(p: String?) {}
                             }, sdp)
@@ -262,7 +269,7 @@ class CallActivity : Activity() {
                                 d.getString("sdpMid"),
                                 (d.getLong("sdpMLineIndex") ?: 0L).toInt(),
                                 d.getString("candidate") ?: "")
-                            peer?.addIceCandidate(c)
+                            if (remoteSet) peer?.addIceCandidate(c) else pendingIce.add(c)
                         }
                     }
                 }
