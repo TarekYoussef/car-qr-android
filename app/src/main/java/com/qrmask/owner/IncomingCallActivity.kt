@@ -190,6 +190,7 @@ class IncomingCallActivity : Activity() {
             .addOnSuccessListener {
                 val i = Intent(this, CallActivity::class.java)
                 i.putExtra("callId", callId)
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 startActivity(i)
                 finish()
             }

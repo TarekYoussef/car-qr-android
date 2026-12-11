@@ -75,6 +75,7 @@ class CallActivity : Activity() {
 
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
         am.mode = AudioManager.MODE_IN_COMMUNICATION
+        startCallService()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -299,6 +300,28 @@ class CallActivity : Activity() {
         edMsg.setText("")
     }
 
+    // خدمة المكالمة الجارية: تخلّي المايك شغال والتطبيق حي لما تفتح تطبيق تاني
+    private fun startCallService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            val i = Intent(this, CallForegroundService::class.java)
+                .putExtra(CallForegroundService.EXTRA_CALL_ID, callId)
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (e: Exception) {}
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(code, perms, results)
+        if (code == 100 && results.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCallService()
+    }
+
+    // الرجوع للمكالمة من الإشعار / زر "إنهاء" في الإشعار
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("hangup", false)) endCall(true)
+    }
+
     // ============ إنهاء المكالمة ============
     private fun endCall(updateStatus: Boolean) {
         signalsReg?.remove(); signalsReg = null
@@ -311,6 +334,7 @@ class CallActivity : Activity() {
             val am = getSystemService(AUDIO_SERVICE) as AudioManager
             am.mode = AudioManager.MODE_NORMAL
         } catch (e: Exception) {}
+        try { stopService(Intent(this, CallForegroundService::class.java)) } catch (e: Exception) {}
         if (updateStatus) {
             db.collection("calls").document(callId)
                 .update("status", "ended", "updatedAt", FieldValue.serverTimestamp())
@@ -319,8 +343,8 @@ class CallActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        // الرجوع = إنهاء المكالمة (عشان صفحة المتصل ما تفضلش مستنية)
-        endCall(true)
+        // الرجوع = تصغير المكالمة (بتفضل شغالة). الإنهاء بزر "إنهاء" بس
+        moveTaskToBack(true)
     }
 
     override fun onDestroy() {
