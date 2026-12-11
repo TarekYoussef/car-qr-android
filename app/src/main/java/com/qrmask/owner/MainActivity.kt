@@ -144,8 +144,12 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         top.addView(Ui.text(this, d.id, 19f, Ui.GREEN, true).apply { letterSpacing = 0.06f; textDirection = android.view.View.TEXT_DIRECTION_LTR },
             LinearLayout.LayoutParams(0, ViewGroupWrap, 1f))
-        top.addView(Ui.text(this, "● فعّال", 12f, Ui.GREEN, true).apply {
-            background = Ui.shape(this@MainActivity, 0xFF10281C.toInt(), 20, 0xFF1E5A38.toInt())
+        val dnd = d.getBoolean("dnd") == true
+        top.addView(Ui.text(this, if (dnd) "🔕 عدم الإزعاج" else "● فعّال", 12f,
+            if (dnd) 0xFFFBBF24.toInt() else Ui.GREEN, true).apply {
+            background = Ui.shape(this@MainActivity,
+                if (dnd) 0xFF2A2210.toInt() else 0xFF10281C.toInt(), 20,
+                if (dnd) 0xFF6B5A1E.toInt() else 0xFF1E5A38.toInt())
             setPadding(dp(10), dp(4), dp(10), dp(4))
         })
         card.addView(top)
@@ -159,21 +163,25 @@ class MainActivity : Activity() {
         }
         if (phoneTxt.isNotEmpty()) card.addView(Ui.text(this, phoneTxt, 13.5f, Ui.MUTED), Ui.lp(this, 4))
 
-        // إجراءات واضحة بدل الضغط المطوّل
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun add(t: String, fg: Int, click: () -> Unit) {
+        // إجراءات واضحة بدل الضغط المطوّل (صفّين)
+        fun row(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun add(r: LinearLayout, t: String, fg: Int, click: () -> Unit) {
             val c = Ui.chip(this, t, fg).apply { setOnClickListener { click() } }
-            actions.addView(c, LinearLayout.LayoutParams(0, ViewGroupWrap, 1f).apply { marginEnd = dp(8) })
+            r.addView(c, LinearLayout.LayoutParams(0, ViewGroupWrap, 1f).apply { marginEnd = dp(8) })
         }
-        add("🔗 نسخ الرابط", Ui.INK) {
+        val r1 = row(); val r2 = row()
+        add(r1, "🔗 نسخ الرابط", Ui.INK) {
             val link = "$STICKER_BASE?code=${d.id}"
             val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
             cb.setPrimaryClip(ClipData.newPlainText("qr", link))
             Toast.makeText(this, "اتنسخ لينك الستيكر", Toast.LENGTH_SHORT).show()
         }
-        add("✏️ تعديل", Ui.INK) { editCar(d) }
-        add("🗑 حذف", Ui.RED) { confirmDelete(d.id) }
-        card.addView(actions, Ui.lp(this, 14))
+        add(r1, "⬇️ تحميل QR للطباعة", Ui.GREEN) { downloadQr(d.id) }
+        add(r2, if (dnd) "🔔 إلغاء عدم الإزعاج" else "🔕 عدم الإزعاج", 0xFFFBBF24.toInt()) { toggleDnd(d, dnd) }
+        add(r2, "✏️ تعديل", Ui.INK) { editCar(d) }
+        add(r2, "🗑 حذف", Ui.RED) { confirmDelete(d.id) }
+        card.addView(r1, Ui.lp(this, 14))
+        card.addView(r2, Ui.lp(this, 8))
         return card
     }
 
@@ -194,6 +202,37 @@ class MainActivity : Activity() {
                     addCar()
                 }
             }
+    }
+
+    // وضع عدم الإزعاج لكل كود: المتصل بيشوف "المالك غير متاح" ومفيش رن
+    private fun toggleDnd(d: DocumentSnapshot, current: Boolean) {
+        db.collection("codes").document(d.id).update("dnd", !current)
+            .addOnSuccessListener {
+                Toast.makeText(this,
+                    if (!current) "تم تفعيل عدم الإزعاج لهذا الكود" else "تم إلغاء عدم الإزعاج",
+                    Toast.LENGTH_SHORT).show()
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(this, "فشل التغيير: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    // صورة QR جاهزة للطباعة
+    private fun downloadQr(code: String) {
+        try {
+            val bmp = QrExport.render("$STICKER_BASE?code=$code", code)
+            val (file, inGallery) = QrExport.save(this, bmp, code)
+            Ui.dialog(this)
+                .setTitle("QR جاهز للطباعة")
+                .setMessage(
+                    (if (inGallery) "اتحفظت الصورة في المعرض (مجلد Pictures/QRMask).\n" else "") +
+                    "اطبعها بحجم مناسب (A5 أو A6) والصقها على زجاج السيارة.")
+                .setPositiveButton("طباعة / مشاركة") { _, _ -> QrExport.share(this, file) }
+                .setNegativeButton("تم", null)
+                .show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "تعذر إنشاء الـ QR: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     // رقم التليفون بيتخزن في مستند خاص (codes/{code}/private/info) - المالك بس يقراه

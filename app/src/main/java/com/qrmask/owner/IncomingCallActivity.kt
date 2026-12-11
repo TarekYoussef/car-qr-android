@@ -30,6 +30,7 @@ class IncomingCallActivity : Activity() {
     private lateinit var btnAcceptV: View
     private lateinit var btnRejectV: View
     private var player: MediaPlayer? = null
+    private var statusReg: com.google.firebase.firestore.ListenerRegistration? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -165,6 +166,16 @@ class IncomingCallActivity : Activity() {
         handler.post(tick)
 
         startRing()
+        // لو المتصل قفل قبل ما أرد -> اقفل الشاشة وأوقف الرنة
+        statusReg = db.collection("calls").document(callId).addSnapshotListener { snap, _ ->
+            val st = snap?.getString("status") ?: return@addSnapshotListener
+            if (!answered && st == "ended") {
+                answered = true
+                stopRing(); handler.removeCallbacksAndMessages(null)
+                Toast.makeText(this, "المتصل أنهى الطلب", Toast.LENGTH_SHORT).show()
+                finish()
+            }
+        }
         // مهلة: لو ما ردش خلال 45 ثانية - رفض تلقائي
         handler.postDelayed({ if (!answered) reject() }, 45000)
 
@@ -238,6 +249,7 @@ class IncomingCallActivity : Activity() {
     }
 
     override fun onDestroy() {
+        statusReg?.remove()
         MainActivity.shownCallId = null
         stopRing()
         handler.removeCallbacksAndMessages(null)

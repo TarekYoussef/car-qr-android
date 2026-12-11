@@ -49,6 +49,11 @@ class CallActivity : Activity() {
     private var peer: PeerConnection? = null
     private var signalsReg: ListenerRegistration? = null
     private var messagesReg: ListenerRegistration? = null
+    private var callReg: ListenerRegistration? = null
+    private var localAudio: AudioTrack? = null
+    private var muted = false
+    private var ending = false
+    private val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -139,17 +144,41 @@ class CallActivity : Activity() {
             btnSpeaker.background = Ui.ripple(this, Ui.shape(this, if (on) 0xFF1D3A28.toInt() else Ui.CARD2, 16,
                 if (on) 0xFF2F6B45.toInt() else Ui.LINE))
         }
-        val btnEnd = Ui.button(this, "إنهاء", Ui.RED, Color.WHITE, size = 14.5f)
+        val btnMute = Ui.button(this, "🎤 كتم الصوت", Ui.CARD2, Ui.INK, Ui.LINE, 14.5f)
+        btnMute.setOnClickListener {
+            muted = !muted
+            localAudio?.setEnabled(!muted)
+            btnMute.text = if (muted) "🔇 الميكروفون مكتوم" else "🎤 كتم الصوت"
+            btnMute.background = Ui.ripple(this, Ui.shape(this, if (muted) 0xFF3A1D1D.toInt() else Ui.CARD2, 16,
+                if (muted) 0xFF6B2F2F.toInt() else Ui.LINE))
+        }
+        val btnEnd = Ui.button(this, "إنهاء المكالمة", Ui.RED, Color.WHITE, size = 15f)
         btnEnd.setOnClickListener { endCall(true) }
-        ctrl.addView(btnSpeaker, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
-        ctrl.addView(btnEnd, LinearLayout.LayoutParams(0, -2, 1f))
+        ctrl.addView(btnMute, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        ctrl.addView(btnSpeaker, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(ctrl, Ui.lp(this, 12))
+        root.addView(btnEnd, Ui.lp(this, 8))
 
         setContentView(root)
 
         initWebrtc()
         listenSignals()
         listenMessages()
+        listenCallStatus()
+        // أمان: لو المتصل قفل بدون ما توصل إشارة، المكالمة بتتقفل تلقائياً بعد المدة المسموحة (دقيقتين + مهلة صغيرة)
+        timeoutHandler.postDelayed({ if (!ending) endCall(true) }, 130_000)
+    }
+
+    // لما المتصل ينهي المكالمة أو تنتهي مدتها من صفحة الويب -> نقفل هنا تلقائياً
+    private fun listenCallStatus() {
+        callReg = db.collection("calls").document(callId).addSnapshotListener { snap, e ->
+            if (e != null || snap == null || ending) return@addSnapshotListener
+            val st = snap.getString("status") ?: ""
+            if (st == "ended" || st == "rejected") {
+                Toast.makeText(this, "انتهت المكالمة", Toast.LENGTH_SHORT).show()
+                endCall(false)
+            }
+        }
     }
 
     // ============ WebRTC: الاتصال الصوتي (الجهاز ده بيجاوب - المتصل هو اللي بيطلب) ============
@@ -166,6 +195,7 @@ class CallActivity : Activity() {
 
         val audioSource: AudioSource = factory!!.createAudioSource(MediaConstraints())
         val audioTrack: AudioTrack = factory!!.createAudioTrack("audio0", audioSource)
+        localAudio = audioTrack
 
         val config = PeerConnection.RTCConfiguration(
             listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
@@ -216,6 +246,7 @@ class CallActivity : Activity() {
                     val d = ch.document
                     if (d.getString("from") == "owner") continue // إشاراتنا مش محتاجينها
                     when (d.getString("type")) {
+                        "bye" -> { if (!ending) endCall(false) }
                         "offer" -> {
                             val sdp = SessionDescription(
                                 SessionDescription.Type.OFFER, d.getString("sdp") ?: "")
@@ -324,6 +355,10 @@ class CallActivity : Activity() {
 
     // ============ إنهاء المكالمة ============
     private fun endCall(updateStatus: Boolean) {
+        if (ending) return
+        ending = true
+        timeoutHandler.removeCallbacksAndMessages(null)
+        callReg?.remove(); callReg = null
         signalsReg?.remove(); signalsReg = null
         messagesReg?.remove(); messagesReg = null
         try { peer?.close() } catch (e: Exception) {}
