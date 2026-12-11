@@ -30,6 +30,8 @@ class IncomingCallActivity : Activity() {
     private lateinit var btnAcceptV: View
     private lateinit var btnRejectV: View
     private var player: MediaPlayer? = null
+    private var tvHeadline: TextView? = null
+    private var avatarView: TextView? = null
     private var statusReg: com.google.firebase.firestore.ListenerRegistration? = null
     private val handler = Handler(Looper.getMainLooper())
 
@@ -96,8 +98,8 @@ class IncomingCallActivity : Activity() {
         val avatarBox = FrameLayout(this)
         val pulse1 = View(this).apply { background = Ui.circle(0x3322C55E) }
         val pulse2 = View(this).apply { background = Ui.circle(0x2222C55E) }
-        val avatar = TextView(this).apply {
-            text = "🚗"; textSize = 46f; gravity = Gravity.CENTER
+        val avatar = TextView(this).also { avatarView = it }.apply {
+            text = "📞"; textSize = 46f; gravity = Gravity.CENTER
             background = Ui.circle(0xFF15304A.toInt())
         }
         avatarBox.addView(pulse2, FrameLayout.LayoutParams(dp(200), dp(200), Gravity.CENTER))
@@ -117,7 +119,7 @@ class IncomingCallActivity : Activity() {
             }
         }
 
-        col.addView(Ui.text(this, "في حد عند عربيتك", 24f, Ui.INK, true).apply { gravity = Gravity.CENTER },
+        col.addView(Ui.text(this, "مكالمة واردة", 24f, Ui.INK, true).also { tvHeadline = it }.apply { gravity = Gravity.CENTER },
             Ui.lp(this, 28))
         col.addView(Ui.text(this, code, 15f, Ui.MUTED).apply {
             gravity = Gravity.CENTER; textDirection = View.TEXT_DIRECTION_LTR; letterSpacing = 0.08f
@@ -166,6 +168,12 @@ class IncomingCallActivity : Activity() {
         handler.post(tick)
 
         startRing()
+        // نوع الشيء (سيارة/حقيبة/...) من بيانات الكود
+        db.collection("codes").document(code).get().addOnSuccessListener { c ->
+            val t = ItemTypes.all.firstOrNull { it.key == c.getString("type") } ?: return@addOnSuccessListener
+            avatarView?.text = t.emoji
+            tvHeadline?.text = "حد بيحاول يوصلك بخصوص ${t.owned}"
+        }
         // لو المتصل قفل قبل ما أرد -> اقفل الشاشة وأوقف الرنة
         statusReg = db.collection("calls").document(callId).addSnapshotListener { snap, _ ->
             val st = snap?.getString("status") ?: return@addSnapshotListener

@@ -53,13 +53,13 @@ class AuthActivity : Activity() {
         }
 
         box.addView(TextView(this).apply {
-            text = "🚗"; textSize = 44f; gravity = Gravity.CENTER
+            text = "📞"; textSize = 44f; gravity = Gravity.CENTER
             background = Ui.circle(0xFF10281C.toInt())
         }, LinearLayout.LayoutParams(dp(92), dp(92)))
-        box.addView(Ui.text(this, "QRMASK", 28f, Ui.GREEN, true).apply {
+        box.addView(Ui.text(this, "QR Call", 28f, Ui.GREEN, true).apply {
             letterSpacing = 0.2f; gravity = Gravity.CENTER
         }, Ui.lp(this, 18))
-        box.addView(Ui.text(this, "ملصق ذكي لسيارتك — رقمك يفضل مخفي", 14f, Ui.MUTED).apply {
+        box.addView(Ui.text(this, "ملصق QR على أي شيء — رقمك يفضل مخفي", 14f, Ui.MUTED).apply {
             gravity = Gravity.CENTER
         }, Ui.lp(this, 6))
 

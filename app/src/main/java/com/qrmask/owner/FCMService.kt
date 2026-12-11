@@ -34,11 +34,11 @@ class FCMService : FirebaseMessagingService() {
         if (data["type"] == "call") {
             val callId = data["callId"] ?: return
             val code = data["code"] ?: ""
-            notifyIncomingCall(callId, code)
+            notifyIncomingCall(callId, code, data["item"] ?: "")
         }
     }
 
-    private fun notifyIncomingCall(callId: String, code: String) {
+    private fun notifyIncomingCall(callId: String, code: String, itemKey: String) {
         val i = Intent(this, IncomingCallActivity::class.java)
         i.putExtra("callId", callId)
         i.putExtra("code", code)
@@ -77,8 +77,9 @@ class FCMService : FirebaseMessagingService() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         val title = "📞 مكالمة واردة"
-        val text = "شخص عند سيارتك يطلب التواصل معك"
-        val big = "شخص مسح ستيكر عربيتك ويطلب التواصل معك الآن.\nالكود: $code"
+        val item = ItemTypes.all.firstOrNull { it.key == itemKey }
+        val text = if (item != null) "شخص مسح ستيكر ${item.owned} ويطلب التواصل معك" else "شخص مسح الستيكر ويطلب التواصل معك"
+        val big = "$text الآن.\nالكود: $code"
         val green = 0xFF22C55E.toInt()
 
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)

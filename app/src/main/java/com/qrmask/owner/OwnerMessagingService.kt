@@ -68,7 +68,7 @@ class OwnerMessagingService : FirebaseMessagingService() {
 
         val notif = NotificationCompat.Builder(this, "calls")
             .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setContentTitle("مكالمة حول سيارتك")
+            .setContentTitle("مكالمة جديدة")
             .setContentText("شخص يحاول التواصل معك — اضغط لفتح شاشة المكالمة")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)

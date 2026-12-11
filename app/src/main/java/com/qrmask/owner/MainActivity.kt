@@ -73,8 +73,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val titleBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titleBox.addView(Ui.text(this, "QRMASK", 22f, Ui.GREEN, true).apply { letterSpacing = 0.15f })
-        titleBox.addView(Ui.text(this, "أكواد سياراتي", 14f, Ui.MUTED))
+        titleBox.addView(Ui.text(this, "QR Call", 22f, Ui.GREEN, true).apply { letterSpacing = 0.15f })
+        titleBox.addView(Ui.text(this, "أكوادي", 14f, Ui.MUTED))
         header.addView(titleBox, LinearLayout.LayoutParams(0, ViewGroupWrap, 1f))
         val btnLogout = Ui.chip(this, "خروج", Ui.RED).apply {
             setPadding(dp(16), dp(9), dp(16), dp(9))
@@ -126,7 +126,7 @@ class MainActivity : Activity() {
         cardsBox.removeAllViews()
         if (docs.isEmpty()) {
             val empty = Ui.card(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            empty.addView(Ui.text(this, "🚗", 40f).apply { gravity = Gravity.CENTER })
+            empty.addView(Ui.text(this, "📱", 40f).apply { gravity = Gravity.CENTER })
             empty.addView(Ui.text(this, "لسه مفيش أكواد", 17f, Ui.INK, true).apply { gravity = Gravity.CENTER })
             empty.addView(Ui.text(this, "جاري إنشاء أول كود لك...", 13.5f, Ui.MUTED).apply { gravity = Gravity.CENTER })
             cardsBox.addView(empty, Ui.lp(this, 14))
@@ -145,6 +145,7 @@ class MainActivity : Activity() {
         top.addView(Ui.text(this, d.id, 19f, Ui.GREEN, true).apply { letterSpacing = 0.06f; textDirection = android.view.View.TEXT_DIRECTION_LTR },
             LinearLayout.LayoutParams(0, ViewGroupWrap, 1f))
         val dnd = d.getBoolean("dnd") == true
+        val itemType = ItemTypes.of(d.getString("type"))
         top.addView(Ui.text(this, if (dnd) "🔕 عدم الإزعاج" else "● فعّال", 12f,
             if (dnd) 0xFFFBBF24.toInt() else Ui.GREEN, true).apply {
             background = Ui.shape(this@MainActivity,
@@ -154,8 +155,9 @@ class MainActivity : Activity() {
         })
         card.addView(top)
 
-        card.addView(Ui.text(this, if (name.isNotEmpty()) name else "بدون اسم — اضغط تعديل", 15.5f,
-            if (name.isNotEmpty()) Ui.INK else Ui.MUTED), Ui.lp(this, 10))
+        card.addView(Ui.text(this, "${itemType.emoji} ${itemType.label}", 13.5f, Ui.MUTED), Ui.lp(this, 10))
+        card.addView(Ui.text(this, if (name.isNotEmpty()) name else "بدون وصف — اضغط تعديل", 15.5f,
+            if (name.isNotEmpty()) Ui.INK else Ui.MUTED), Ui.lp(this, 4))
         val phoneTxt = when {
             phone == null -> ""
             phone.isNotEmpty() -> "📱 $phone"
@@ -176,7 +178,7 @@ class MainActivity : Activity() {
             cb.setPrimaryClip(ClipData.newPlainText("qr", link))
             Toast.makeText(this, "اتنسخ لينك الستيكر", Toast.LENGTH_SHORT).show()
         }
-        add(r1, "⬇️ تحميل QR للطباعة", Ui.GREEN) { downloadQr(d.id) }
+        add(r1, "⬇️ تحميل QR للطباعة", Ui.GREEN) { downloadQr(d.id, itemType) }
         add(r2, if (dnd) "🔔 إلغاء عدم الإزعاج" else "🔕 عدم الإزعاج", 0xFFFBBF24.toInt()) { toggleDnd(d, dnd) }
         add(r2, "✏️ تعديل", Ui.INK) { editCar(d) }
         add(r2, "🗑 حذف", Ui.RED) { confirmDelete(d.id) }
@@ -218,15 +220,15 @@ class MainActivity : Activity() {
     }
 
     // صورة QR جاهزة للطباعة
-    private fun downloadQr(code: String) {
+    private fun downloadQr(code: String, type: ItemTypes.T) {
         try {
-            val bmp = QrExport.render("$STICKER_BASE?code=$code", code)
+            val bmp = QrExport.render("$STICKER_BASE?code=$code", code, type)
             val (file, inGallery) = QrExport.save(this, bmp, code)
             Ui.dialog(this)
                 .setTitle("QR جاهز للطباعة")
                 .setMessage(
                     (if (inGallery) "اتحفظت الصورة في المعرض (مجلد Pictures/QRMask).\n" else "") +
-                    "اطبعها بحجم مناسب (A5 أو A6) والصقها على زجاج السيارة.")
+                    "اطبعها بحجم مناسب (A5 أو A6) والصقها على الشيء اللي عايز تحميه (سيارة، حقيبة، دراجة...).")
                 .setPositiveButton("طباعة / مشاركة") { _, _ -> QrExport.share(this, file) }
                 .setNegativeButton("تم", null)
                 .show()
@@ -254,7 +256,7 @@ class MainActivity : Activity() {
         }
     }
 
-    // إنشاء كود جديد تلقائي (CAR-XXXXXX) مع ملف فارغ يعدله صاحبه
+    // إنشاء كود جديد تلقائي (QR-XXXXXX) مع ملف فارغ يعدله صاحبه
     private fun addCar() {
         val code = newCode()
         val data = hashMapOf<String, Any>(
@@ -276,7 +278,7 @@ class MainActivity : Activity() {
         // من غير الحروف اللي بتتشابه (O/0 و I/1 و L/1)
         val alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
         val r = java.security.SecureRandom()
-        val sb = StringBuilder("CAR-")
+        val sb = StringBuilder("QR-")
         repeat(6) { sb.append(alphabet[r.nextInt(alphabet.length)]) }
         return sb.toString()
     }
@@ -294,9 +296,22 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
         }
-        val edName  = Ui.input(this, "بيانات العربية (مثال: تويوتا بيضاء)").apply { setText(d.getString("name") ?: "") }
+        val edName  = Ui.input(this, "وصف الشيء (مثال: تويوتا بيضاء / حقيبة سوداء)").apply { setText(d.getString("name") ?: "") }
         val edPhone = Ui.input(this, "رقم التواصل").apply { setText(currentPhone); inputType = android.text.InputType.TYPE_CLASS_PHONE }
         val edMsg   = Ui.input(this, "رسالة تظهر للمتصل").apply { setText(d.getString("message") ?: "") }
+        var selType = ItemTypes.of(d.getString("type"))
+        val btnType = Ui.chip(this, "${selType.emoji} ${selType.label}  ▾", Ui.INK)
+        btnType.setOnClickListener {
+            Ui.dialog(this)
+                .setTitle("نوع الشيء")
+                .setItems(ItemTypes.all.map { "${it.emoji}  ${it.label}" }.toTypedArray()) { _, i ->
+                    selType = ItemTypes.all[i]
+                    btnType.text = "${selType.emoji} ${selType.label}  ▾"
+                }
+                .show()
+        }
+        box.addView(Ui.text(this, "نوع الشيء", 12.5f, Ui.MUTED), Ui.lp(this, 4))
+        box.addView(btnType, Ui.lp(this, 10))
         box.addView(edName, Ui.lp(this, 6)); box.addView(edPhone, Ui.lp(this, 10)); box.addView(edMsg, Ui.lp(this, 10))
 
         Ui.dialog(this)
@@ -310,6 +325,7 @@ class MainActivity : Activity() {
                             .update(
                                 "name", edName.text.toString().trim(),
                                 "message", edMsg.text.toString().trim(),
+                                "type", selType.key,
                                 "phone", FieldValue.delete()
                             )
                     }

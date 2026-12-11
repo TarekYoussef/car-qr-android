@@ -45,8 +45,8 @@ class CallService : FirebaseMessagingService() {
 
         val notif = NotificationCompat.Builder(this, "calls")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("مكالمة بخصوص سيارتك")
-            .setContentText("مارّ يحاول الوصول إليك — سيارة: $carId")
+            .setContentTitle("مكالمة جديدة")
+            .setContentText("شخص يحاول الوصول إليك — كود: $carId")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setFullScreenIntent(pending, true)

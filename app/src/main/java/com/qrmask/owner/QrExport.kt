@@ -24,7 +24,7 @@ object QrExport {
     private const val W = 1240
     private const val H = 1754
 
-    fun render(link: String, code: String): Bitmap {
+    fun render(link: String, code: String, type: ItemTypes.T = ItemTypes.of(null)): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.drawColor(Color.WHITE)
@@ -40,9 +40,10 @@ object QrExport {
         }
         c.drawRoundRect(RectF(40f, 40f, W - 40f, H - 40f), 48f, 48f, frame)
 
-        c.drawText("QRMASK", W / 2f, 200f, paint(120f, 0xFF16A34A.toInt(), true))
-        c.drawText("امسح الكود للتواصل مع صاحب السيارة", W / 2f, 320f, paint(58f, Color.BLACK, true))
-        c.drawText("اتصال صوتي مجاني بدون كشف الأرقام", W / 2f, 400f, paint(42f, 0xFF444444.toInt()))
+        c.drawText("QR Call", W / 2f, 200f, paint(120f, 0xFF16A34A.toInt(), true))
+        c.drawText("امسح الكود للتواصل مع المالك", W / 2f, 320f, paint(58f, Color.BLACK, true))
+        c.drawText("اتصال صوتي مجاني بدون كشف الأرقام", W / 2f, 395f, paint(42f, 0xFF444444.toInt()))
+        c.drawText("${type.emoji} ${type.label}", W / 2f, 450f, paint(44f, 0xFF16A34A.toInt(), true))
 
         // QR بحجم كبير + هامش أبيض (quiet zone) + تصحيح أخطاء عالي
         val size = 900
@@ -55,7 +56,7 @@ object QrExport {
         val px = IntArray(size * size)
         for (y in 0 until size) for (x in 0 until size) px[y * size + x] = if (m[x, y]) Color.BLACK else Color.WHITE
         val qr = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
-        c.drawBitmap(qr, (W - size) / 2f, 480f, null)
+        c.drawBitmap(qr, (W - size) / 2f, 500f, null)
 
         c.drawText(code, W / 2f, 1500f, paint(76f, Color.BLACK, true).apply { letterSpacing = 0.12f })
         c.drawText("qrmask.web.app", W / 2f, 1610f, paint(40f, 0xFF666666.toInt()))
@@ -65,16 +66,16 @@ object QrExport {
     /** يحفظ الصورة (معرض الصور على أندرويد 10+) ويرجّع ملف داخلي للمشاركة/الطباعة */
     fun save(ctx: Context, bmp: Bitmap, code: String): Pair<File, Boolean> {
         val dir = File(ctx.filesDir, "qr").apply { mkdirs() }
-        val f = File(dir, "QRMASK-$code.png")
+        val f = File(dir, "QRCall-$code.png")
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
         var inGallery = false
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 val cv = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, "QRMASK-$code.png")
+                    put(MediaStore.Images.Media.DISPLAY_NAME, "QRCall-$code.png")
                     put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QRMask")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/QRCall")
                 }
                 val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
                 if (uri != null) {
