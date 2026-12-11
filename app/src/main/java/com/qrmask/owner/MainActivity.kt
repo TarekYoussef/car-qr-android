@@ -349,6 +349,18 @@ class MainActivity : Activity() {
 
         val prefs = getSharedPreferences("qrmask_perm", MODE_PRIVATE)
 
+        // 0) "العرض فوق التطبيقات": من غيرها أندرويد بيمنع فتح شاشة المكالمة من الخلفية
+        //    والتليفون شغال (بيظهر إشعار صغير بس) - ومعاها الشاشة بتفتح كاملة فوق أي تطبيق
+        if (!android.provider.Settings.canDrawOverlays(this) && prefs.getInt("overlay", 0) < 3) {
+            prefs.edit().putInt("overlay", prefs.getInt("overlay", 0) + 1).apply()
+            try {
+                startActivity(Intent(
+                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+                return
+            } catch (_: Exception) {}
+        }
+
         // 1) استثناء البطارية
         val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
         if (!pm.isIgnoringBatteryOptimizations(packageName) && prefs.getInt("battery", 0) < 3) {
